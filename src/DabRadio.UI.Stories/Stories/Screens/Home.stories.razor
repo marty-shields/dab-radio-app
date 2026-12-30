@@ -1,0 +1,64 @@
+@using DabRadio.Core.Domain
+@using DabRadio.Core.Services
+@using DabRadio.UI.Screens
+@using DabRadio.UI.Stories
+@using static DabRadio.Core.Services.PlayerState
+@attribute [Stories(StoryTitles.Prefix + "/Screens/Home")]
+
+<Stories TComponent="HomeView" Layout="typeof(PhoneLayout)">
+
+    <Story Name="Idle">
+        <Template>
+            <HomeView
+                OnPlay="_ => { }"
+                OnStop="_ => { }"
+                OnPrevious="_ => { }"
+                OnNext="_ => { }"
+                OnOpenStations="_ => { }"
+                OnOpenSettings="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Playing">
+        <Template>
+            <HomeView
+                Station="@SampleData.Stations[0]"
+                State="@Playing"
+                OnPlay="_ => { }"
+                OnStop="_ => { }"
+                OnPrevious="_ => { }"
+                OnNext="_ => { }"
+                OnOpenStations="_ => { }"
+                OnOpenSettings="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Paused">
+        <Template>
+            <HomeView
+                Station="@SampleData.Stations[0]"
+                State="@Stopped"
+                OnPlay="_ => { }"
+                OnStop="_ => { }"
+                OnPrevious="_ => { }"
+                OnNext="_ => { }"
+                OnOpenStations="_ => { }"
+                OnOpenSettings="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Buffering">
+        <Template>
+            <HomeView
+                Station="@SampleData.Stations[0]"
+                State="@Buffering"
+                OnPlay="_ => { }"
+                OnStop="_ => { }"
+                OnPrevious="_ => { }"
+                OnNext="_ => { }"
+                OnOpenStations="_ => { }"
+                OnOpenSettings="_ => { }" />
+        </Template>
+    </Story>
+
+</Stories>

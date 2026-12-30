@@ -1,0 +1,79 @@
+using DabRadio.Core.Services;
+using DabRadio.UI.Playback;
+using DabRadio.UI.Stories.Samples;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+
+namespace DabRadio.UI.Tests;
+
+/// <summary>
+/// Creates a fresh bUnit context for each test with the UI's services (<see cref="UiServiceCollectionExtensions.AddUi"/>),
+/// a <see cref="FakeTimeProvider"/> that never moves, a <see cref="FakeStationPlayer"/>, a <see cref="FakeStationCache"/>
+/// and a <see cref="FakeLastStationStore"/>, all of which tests may replace or set up.
+/// </summary>
+public abstract class ComponentTestBase
+{
+    protected BunitContext Context { get; private set; } = null!;
+
+    /// <summary>The stub player the rendered pages use; holds the tuned station and its state, and makes no sound.</summary>
+    protected FakeStationPlayer Player { get; private set; } = null!;
+
+    /// <summary>The station cache the rendered pages read; the sample list unless a test makes it fail or change it.</summary>
+    protected FakeStationCache Cache { get; private set; } = null!;
+
+    /// <summary>The last-station store the rendered pages use; holds nothing unless a test sets <see cref="FakeLastStationStore.LastStation"/>.</summary>
+    protected FakeLastStationStore Store { get; private set; } = null!;
+
+    [SetUp]
+    public void CreateContext()
+    {
+        Context = new BunitContext();
+        Player = new FakeStationPlayer();
+        Cache = new FakeStationCache();
+        Store = new FakeLastStationStore();
+        Context.Services.AddUi();
+        Context.Services.AddSingleton<TimeProvider>(new FakeTimeProvider());
+        Context.Services.AddSingleton<IStationPlayer>(Player);
+        Context.Services.AddSingleton<IStationCache>(Cache);
+        Context.Services.AddSingleton<ILastStationStore>(Store);
+        Context.Services.AddSingleton<IAppVersion>(new SampleAppVersion());
+    }
+
+    [TearDown]
+    public void DisposeContext() => Context.Dispose();
+
+    /// <summary>
+    /// Waits until the renderer has run the work queued so far, such as a component continuing after a fake call completes or
+    /// a timer ticks, and is idle. bUnit's synchronous events (<c>Click()</c>, <c>Input()</c>) are queued, not run, while the renderer
+    /// is busy, and a queued call's task completes before the renderer has finished the work item that ran it. So this repeats
+    /// until a no-op runs straight away on the calling thread, which the renderer only does when nothing else holds it.
+    /// </summary>
+    protected async Task WaitForRendererAsync()
+    {
+        while (true)
+        {
+            var caller = Environment.CurrentManagedThreadId;
+            var ranOn = 0;
+            var work = Context.Renderer.Dispatcher.InvokeAsync(() => ranOn = Environment.CurrentManagedThreadId);
+            if (ranOn == caller)
+            {
+                return;
+            }
+
+            await work;
+        }
+    }
+
+    /// <summary>
+    /// Waits until the assertion passes and then until the renderer is idle. bUnit checks the assertion inside the render that makes
+    /// it pass and lets the test go on while the renderer is still busy with the rest of that work, so a <c>Click()</c> made then is
+    /// queued and has not run by the next <c>Find</c>.
+    /// </summary>
+    protected async Task WaitForSettledAsync<TComponent>(IRenderedComponent<TComponent> cut, Action assertion)
+        where TComponent : IComponent
+    {
+        cut.WaitForAssertion(assertion);
+        await WaitForRendererAsync();
+    }
+}

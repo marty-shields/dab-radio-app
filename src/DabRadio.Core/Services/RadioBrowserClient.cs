@@ -1,0 +1,67 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DabRadio.Core.Domain;
+
+namespace DabRadio.Core.Services;
+
+/// <summary>Reads the UK station list from radio-browser.info's public API. Logging is the caller's: a failure comes back as <see cref="ReadFailed"/>.</summary>
+public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposable
+{
+    /// <summary>Who the request says it is; radio-browser.info asks every client to identify itself.</summary>
+    public const string UserAgent = "dabradio/1.0 (https://github.com/marty-shields/dab-radio-app)";
+
+    private static readonly Uri SearchUri = new(
+        "https://de1.api.radio-browser.info/json/stations/search?countrycode=GB&hidebroken=true&order=name");
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+    private readonly HttpClient http;
+
+    public RadioBrowserClient()
+        : this(new HttpClientHandler())
+    {
+    }
+
+    internal RadioBrowserClient(HttpMessageHandler handler)
+    {
+        http = new HttpClient(handler);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+    }
+
+    /// <summary>Releases the client's HTTP connection.</summary>
+    public void Dispose() => http.Dispose();
+
+    public async Task<ReadResult<IReadOnlyList<Station>>> SearchAsync(CancellationToken cancellationToken = default)
+    {
+        Row[]? rows;
+        try
+        {
+            rows = await http.GetFromJsonAsync<Row[]>(SearchUri, Json, cancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException)
+        {
+            return new ReadFailed();
+        }
+
+        if (rows is null)
+        {
+            return new ReadFailed();
+        }
+
+        var stations = rows
+            .Where(row => !string.IsNullOrWhiteSpace(row.StationUuid) && !string.IsNullOrWhiteSpace(row.Name) && !string.IsNullOrWhiteSpace(row.UrlResolved))
+            .Select(row => new Station(row.StationUuid!, row.Name!.Trim(), row.UrlResolved!, row.Favicon, row.Codec, row.Bitrate, row.Hls == 1))
+            .OrderBy(station => station.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return new ReadResult<IReadOnlyList<Station>>(stations);
+    }
+
+    private sealed record Row(
+        [property: JsonPropertyName("stationuuid")] string? StationUuid,
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("url_resolved")] string? UrlResolved,
+        [property: JsonPropertyName("favicon")] string? Favicon,
+        [property: JsonPropertyName("codec")] string? Codec,
+        [property: JsonPropertyName("bitrate")] int? Bitrate,
+        [property: JsonPropertyName("hls")] int? Hls);
+}

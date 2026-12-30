@@ -1,0 +1,41 @@
+<AppScreen Title="Settings" OnBack="OnBack">
+    <div class="settings">
+        <section class="section">
+            <Typography Variant="TextVariant.Label" As="TextElement.H2" class="heading">Appearance</Typography>
+            <SegmentedControl TValue="ThemePreference" Label="Theme" Options="ThemeOptions" Value="Theme" ValueChanged="OnThemeChanged" TestId="theme" />
+        </section>
+        <section class="section">
+            <Typography Variant="TextVariant.Label" As="TextElement.H2" class="heading">Station data</Typography>
+            <Typography Variant="TextVariant.MutedSmall" data-wrap-ok>The station list comes from radio-browser.info and refreshes automatically once a day. Stations play over the internet.</Typography>
+        </section>
+        <div class="version">
+            <Typography Variant="TextVariant.MutedSmall" TestId="version">Version @Version</Typography>
+            <Typography Variant="TextVariant.MutedSmall" TestId="attribution" data-wrap-ok>Station data © radio-browser.info contributors</Typography>
+        </div>
+    </div>
+</AppScreen>
+
+@code {
+    private static readonly RadioOption<ThemePreference>[] ThemeOptions =
+    [
+        new(ThemePreference.System, "Phone", "theme-phone"),
+        new(ThemePreference.Light, "Light", "theme-light"),
+        new(ThemePreference.Dark, "Dark", "theme-dark"),
+    ];
+
+    /// <summary>The theme choice currently selected.</summary>
+    [Parameter]
+    public ThemePreference Theme { get; set; }
+
+    /// <summary>Raised when the theme choice changes.</summary>
+    [Parameter]
+    public EventCallback<ThemePreference> OnThemeChanged { get; set; }
+
+    /// <summary>The app's version, shown under the sections.</summary>
+    [Parameter]
+    public string Version { get; set; } = "1.0.0";
+
+    /// <summary>Called when the back arrow is tapped; the page navigates Home.</summary>
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+}

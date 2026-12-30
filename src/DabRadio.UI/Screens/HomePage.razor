@@ -1,0 +1,52 @@
+@page "/"
+@inject IStationPlayer Player
+@inject IStationCache Cache
+@inject ILastStationStore Store
+@inject NavigationManager Nav
+
+<HomeView Station="Player.Current" State="Player.State"
+          OnPlay="Play" OnStop="Stop"
+          OnPrevious="() => StepAsync(-1)" OnNext="() => StepAsync(1)"
+          OnOpenStations="@(() => Nav.NavigateTo("/stations"))" OnOpenSettings="@(() => Nav.NavigateTo("/settings"))" />
+
+@code {
+    /// <summary>A cold start restores the last tuned station paused, never autoplaying.</summary>
+    protected override void OnInitialized()
+    {
+        if (Player.Current is null && Store.LastStation is { } last)
+        {
+            Player.Show(last);
+        }
+    }
+
+    private void Play(Station station)
+    {
+        Player.Play(station);
+        Store.Save(station);
+    }
+
+    private void Stop() => Player.Stop();
+
+    /// <summary>Plays the station either side of the tuned one in the alphabetical list, wrapping at the ends.</summary>
+    private async Task StepAsync(int step)
+    {
+        var result = await Cache.LoadAsync();
+        if (result is not IReadOnlyList<Station> stations || stations.Count == 0 || Player.Current is not { } current)
+        {
+            return;
+        }
+
+        var index = 0;
+        for (var i = 0; i < stations.Count; i++)
+        {
+            if (stations[i].StationUuid == current.StationUuid)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        var next = stations[(index + step + stations.Count) % stations.Count];
+        Play(next);
+    }
+}

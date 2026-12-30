@@ -1,0 +1,152 @@
+using DabRadio.Core.Domain;
+using DabRadio.Core.Services;
+using DabRadio.UI.Screens;
+using DabRadio.UI.Stories.Samples;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DabRadio.UI.Tests.Screens;
+
+/// <summary>Home shows the tuned station: restored paused on a cold start, and playing, stopped or buffering while the player runs.</summary>
+public class HomePageTests : ComponentTestBase
+{
+    private static readonly Station Last = SampleData.Stations[0]; // BBC Radio 4, first in the alphabetical list.
+
+    [Test]
+    public void Restores_last_station_paused()
+    {
+        Store.LastStation = Last;
+
+        var cut = Context.Render<HomePage>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=now-playing]").TextContent, Does.Contain(Last.Name));
+            Assert.That(cut.FindAll("[data-testid=play]"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("[data-testid=stop]"), Is.Empty);
+        });
+        Assert.That(Player.State, Is.EqualTo(PlayerState.Stopped), "A cold start never autoplays.");
+    }
+
+    [Test]
+    public void Idle_ShowsTheEmptyState()
+    {
+        var cut = Context.Render<HomePage>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=home-idle-message]").TextContent, Is.EqualTo("No station selected"));
+            Assert.That(cut.FindAll("[data-testid=now-playing]"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Play_Starting_KeepsTheStationSelectedAndSavesIt()
+    {
+        Store.LastStation = Last;
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=play]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing));
+            Assert.That(Store.Saved, Is.EqualTo(Last));
+            Assert.That(cut.Find("[data-testid=station-name]").TextContent, Is.EqualTo(Last.Name));
+            Assert.That(cut.FindAll("[data-testid=stop]"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("[data-testid=play]"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Stop_KeepsTheStationTuned()
+    {
+        Store.LastStation = Last;
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=play]").Click();
+        await WaitForRendererAsync();
+        cut.Find("[data-testid=stop]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Stopped));
+            Assert.That(Player.Current, Is.EqualTo(Last));
+            Assert.That(cut.Find("[data-testid=station-name]").TextContent, Is.EqualTo(Last.Name));
+        });
+    }
+
+    [Test]
+    public async Task Next_WrapsAtTheEndOfTheList()
+    {
+        Store.LastStation = SampleData.Stations[^1]; // LBC, the last station alphabetically.
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=next]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.EqualTo(SampleData.Stations[0]), "Next from the last station wraps to the first.");
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing), "Next is an explicit tap, so the neighbour plays.");
+            Assert.That(Store.Saved, Is.EqualTo(SampleData.Stations[0]));
+        });
+    }
+
+    [Test]
+    public async Task Previous_WrapsAtTheStartOfTheList()
+    {
+        Store.LastStation = SampleData.Stations[0]; // BBC Radio 4, the first station alphabetically.
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=previous]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.EqualTo(SampleData.Stations[^1]), "Previous from the first station wraps to the last.");
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing), "Previous is an explicit tap, so the neighbour plays.");
+        });
+    }
+
+    [Test]
+    public async Task StationsButton_OpensTheStationsScreen()
+    {
+        var nav = Context.Services.GetRequiredService<NavigationManager>();
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=stations]").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(nav.Uri, Does.EndWith("/stations"));
+    }
+
+    [Test]
+    public async Task SettingsButton_OpensSettings()
+    {
+        var nav = Context.Services.GetRequiredService<NavigationManager>();
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=settings]").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(nav.Uri, Does.EndWith("/settings"));
+    }
+
+    [Test]
+    public void Buffering_ShowsTheSpinnerWithoutTransport()
+    {
+        var cut = Context.Render<HomeView>(p => p
+            .Add(x => x.Station, Last)
+            .Add(x => x.State, PlayerState.Buffering));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=home-buffering]"), Is.Not.Null);
+            Assert.That(cut.FindAll("[data-testid=play]"), Is.Empty);
+            Assert.That(cut.FindAll("[data-testid=stop]"), Is.Empty);
+        });
+    }
+}

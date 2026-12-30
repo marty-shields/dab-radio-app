@@ -1,0 +1,87 @@
+<AppScreen Title="DAB Radio">
+    <Actions>
+        <IconButton Icon="IconName.Radio" AriaLabel="Stations" TestId="stations" OnClick="OnOpenStations" />
+        <IconButton Icon="IconName.Settings" AriaLabel="Settings" TestId="settings" OnClick="OnOpenSettings" />
+    </Actions>
+    <ChildContent>
+    <div class="home">
+        @if (Station is null)
+        {
+            <EmptyState Message="No station selected" Hint="Open Stations and pick one to start listening" TestId="home-idle" />
+        }
+        else
+        {
+            <Card TestId="now-playing">
+                <div class="playing">
+                    @if (Station.Favicon is { Length: > 0 } artwork)
+                    {
+                        <div class="art"><img src="@artwork" alt="" /></div>
+                    }
+                    else
+                    {
+                        <div class="art" aria-hidden="true"><Icon Name="IconName.Radio" /></div>
+                    }
+                    <Typography Variant="TextVariant.Heading" As="TextElement.H2" TestId="station-name">@Station.Name</Typography>
+                    @if (Station.Details is { Length: > 0 } details)
+                    {
+                        <Typography Variant="TextVariant.MutedSmall" TestId="station-details">@details</Typography>
+                    }
+                    @if (State == PlayerState.Buffering)
+                    {
+                        <Spinner Label="Buffering…" TestId="home-buffering" />
+                    }
+                    else
+                    {
+                        <div class="transport">
+                            <IconButton Icon="IconName.SkipPrevious" AriaLabel="Previous station" TestId="previous" OnClick="OnPrevious" />
+                            @if (State == PlayerState.Playing)
+                            {
+                                <IconButton Icon="IconName.Pause" Style="IconButtonStyle.Filled" AriaLabel="Stop" TestId="stop" OnClick="OnStop" />
+                            }
+                            else
+                            {
+                                <IconButton Icon="IconName.Play" Style="IconButtonStyle.Filled" AriaLabel="Play" TestId="play" OnClick="() => OnPlay.InvokeAsync(Station!)" />
+                            }
+                            <IconButton Icon="IconName.SkipNext" AriaLabel="Next station" TestId="next" OnClick="OnNext" />
+                        </div>
+                    }
+                </div>
+            </Card>
+        }
+    </div>
+    </ChildContent>
+</AppScreen>
+
+@code {
+    /// <summary>The tuned station, or null before one is chosen.</summary>
+    [Parameter]
+    public Station? Station { get; set; }
+
+    /// <summary>What the player is doing with the tuned station.</summary>
+    [Parameter]
+    public PlayerState State { get; set; }
+
+    /// <summary>Raised when Play is tapped; carries the tuned station.</summary>
+    [Parameter]
+    public EventCallback<Station> OnPlay { get; set; }
+
+    /// <summary>Raised when Stop is tapped.</summary>
+    [Parameter]
+    public EventCallback OnStop { get; set; }
+
+    /// <summary>Raised when the previous-station button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnPrevious { get; set; }
+
+    /// <summary>Raised when the next-station button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnNext { get; set; }
+
+    /// <summary>Raised when the top-bar Stations button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnOpenStations { get; set; }
+
+    /// <summary>Raised when the top-bar Settings button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnOpenSettings { get; set; }
+}

@@ -1,0 +1,14 @@
+{
+  "icon-background": "#173535",
+  "signal-top": "#9be8ff",
+  "signal-mid": "#4fb3ff",
+  "signal-bottom": "#2f6fd6",
+  "signal-deep-top": "#5fc4e8",
+  "signal-deep-mid": "#2f8fd6",
+  "signal-deep-bottom": "#1f4fa8",
+  "shadow-dark": "#06191a",
+  "shadow-light": "#0e3a3a",
+  "monochrome": "#ffffff",
+  "splash-light": "#f4f8f8",
+  "splash-dark": "#173535"
+}

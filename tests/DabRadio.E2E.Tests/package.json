@@ -1,0 +1,18 @@
+{
+  "name": "dabradio-e2e-tests",
+  "private": true,
+  "description": "Appium server and UiAutomator2 driver for DabRadio.E2E.Tests",
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
+  },
+  "devDependencies": {
+    "appium": "4.0.2",
+    "appium-uiautomator2-driver": "10.13.3"
+  },
+  "overrides": {
+    "axios": "1.22.0",
+    "body-parser": "2.4.0",
+    "minimatch": "11.0.31",
+    "shell-quote": "1.11.0"
+  }
+}

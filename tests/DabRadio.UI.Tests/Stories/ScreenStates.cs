@@ -1,0 +1,71 @@
+using AngleSharp.Dom;
+using DabRadio.Core.Domain;
+using DabRadio.Core.Services;
+using DabRadio.UI.Screens;
+using DabRadio.UI.Stories;
+using DabRadio.UI.Stories.Samples;
+using Shields.UI.Theme;
+
+namespace DabRadio.UI.Tests.Stories;
+
+/// <summary>A screen state: its stories section and story name, and how to render it.</summary>
+/// <param name="Section">Stories title after <see cref="StoryTitles.Prefix"/>, e.g. "Screens/Home".</param>
+/// <param name="Name">Story name.</param>
+/// <param name="Render">Renders the state with every callback set and returns its elements.</param>
+public sealed record ScreenState(string Section, string Name, Func<BunitContext, IReadOnlyList<IElement>> Render)
+{
+    public override string ToString() => $"{StoryTitles.Prefix}/{Section}/{Name}";
+}
+
+/// <summary>Every screen state that has a story, in story order. Renders mirror the stories, with every callback set.</summary>
+public static class ScreenStates
+{
+    public static IReadOnlyList<ScreenState> All { get; } =
+    [
+        new("Screens/Home", "Idle", c => Home(c, null, PlayerState.Stopped)),
+        new("Screens/Home", "Playing", c => Home(c, SampleData.Stations[0], PlayerState.Playing)),
+        new("Screens/Home", "Paused", c => Home(c, SampleData.Stations[0], PlayerState.Stopped)),
+        new("Screens/Home", "Buffering", c => Home(c, SampleData.Stations[0], PlayerState.Buffering)),
+
+        new("Screens/Stations", "Alphabetical", c => Stations(c, SampleData.Stations, "")),
+        new("Screens/Stations", "Searching", c => Stations(c, SampleData.Stations, "ra")),
+        new("Screens/Stations", "No matches", c => Stations(c, SampleData.Stations, "zzz")),
+        new("Screens/Stations", "Loading", c => Stations(c, [], "", loading: true)),
+        new("Screens/Stations", "Load failed", c => Stations(c, [], "", failed: true)),
+        new("Screens/Stations", "Empty", c => Stations(c, [], "")),
+
+        new("Screens/Settings", "System", c => Settings(c, ThemePreference.System)),
+        new("Screens/Settings", "Light", c => Settings(c, ThemePreference.Light)),
+        new("Screens/Settings", "Dark", c => Settings(c, ThemePreference.Dark)),
+    ];
+
+    private static IReadOnlyList<IElement> Home(BunitContext context, Station? station, PlayerState state) =>
+        context.Render<HomeView>(p => p
+            .Add(x => x.Station, station)
+            .Add(x => x.State, state)
+            .Add(x => x.OnPlay, (Station _) => { })
+            .Add(x => x.OnStop, () => { })
+            .Add(x => x.OnPrevious, () => { })
+            .Add(x => x.OnNext, () => { })
+            .Add(x => x.OnOpenStations, () => { })
+            .Add(x => x.OnOpenSettings, () => { })).FindAll("*");
+
+    private static IReadOnlyList<IElement> Stations(
+        BunitContext context, IReadOnlyList<Station> stations, string search, bool loading = false, bool failed = false) =>
+        context.Render<StationsView>(p => p
+            .Add(x => x.Stations, stations)
+            .Add(x => x.Search, search)
+            .Add(x => x.Loading, loading)
+            .Add(x => x.Failed, failed)
+            .Add(x => x.OnSearchChanged, (string _) => { })
+            .Add(x => x.OnRetry, () => { })
+            .Add(x => x.OnRefresh, () => { })
+            .Add(x => x.OnBack, () => { })
+            .Add(x => x.OnPick, (Station _) => { })).FindAll("*");
+
+    private static IReadOnlyList<IElement> Settings(BunitContext context, ThemePreference theme) =>
+        context.Render<SettingsView>(p => p
+            .Add(x => x.Theme, theme)
+            .Add(x => x.Version, "1.0.0")
+            .Add(x => x.OnThemeChanged, (ThemePreference _) => { })).FindAll("*");
+}

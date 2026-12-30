@@ -1,0 +1,8 @@
+The following Tests are available:
+    DabRadio.E2E.Tests.Features.AFeature.Long
+    DabRadio.E2E.Tests.Features.AFeature.Long2WithMore
+    DabRadio.E2E.Tests.Features.AFeature.Outline(1,"a")
+    DabRadio.E2E.Tests.Features.AFeature.Outline(2,"b")
+    DabRadio.E2E.Tests.Features.AFeature.Short
+    DabRadio.E2E.Tests.Features.AFeature.Missing
+    DabRadio.E2E.Tests.Other.NotAFeature

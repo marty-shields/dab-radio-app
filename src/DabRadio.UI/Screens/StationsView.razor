@@ -1,0 +1,93 @@
+<AppScreen Title="Stations" OnBack="OnBack" OnRefresh="OnRefresh">
+    <Toolbar>
+        <div class="toolbar-row">
+            <SearchField Value="@Search" ValueChanged="OnSearchChanged" Placeholder="Search stations" AriaLabel="Search stations" ResultText="@ResultText" TestId="search" />
+        </div>
+    </Toolbar>
+    <ChildContent>
+    <div class="stations">
+        @if (Loading)
+        {
+            <Spinner Label="Loading stations…" TestId="stations-loading" />
+        }
+        else if (Failed)
+        {
+            <LoadFailed Message="Couldn't load the station list" OnRetry="OnRetry" RetryVariant="ButtonVariant.Secondary" TestId="stations-failed" />
+        }
+        else if (Shown.Count == 0)
+        {
+            <EmptyState Message="@(string.IsNullOrWhiteSpace(Search) ? "No stations found" : "No stations match")" Hint="Pull down to refresh the list" TestId="stations-empty" />
+        }
+        else
+        {
+            @foreach (var section in Sections)
+            {
+                <div class="section">
+                    <SectionHeader Title="@section.Letter" />
+                    @foreach (var station in section.Stations)
+                    {
+                        <ListRow Text="@station.Name" Detail="@station.Details" TestId="@($"station-{station.StationUuid}")" OnClick="() => OnPick.InvokeAsync(station)" />
+                    }
+                </div>
+            }
+        }
+    </div>
+    </ChildContent>
+</AppScreen>
+
+@code {
+    /// <summary>The whole station list, alphabetical by name.</summary>
+    [Parameter]
+    public IReadOnlyList<Station> Stations { get; set; } = [];
+
+    /// <summary>The search text typed into the toolbar field.</summary>
+    [Parameter]
+    public string Search { get; set; } = "";
+
+    /// <summary>True while the list is being fetched for the first time.</summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>True when the list failed to load and nothing is shown.</summary>
+    [Parameter]
+    public bool Failed { get; set; }
+
+    /// <summary>Raised as the search text changes.</summary>
+    [Parameter]
+    public EventCallback<string> OnSearchChanged { get; set; }
+
+    /// <summary>Raised when the failed state's Try again button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    /// <summary>Raised by the pull-to-refresh gesture.</summary>
+    [Parameter]
+    public EventCallback OnRefresh { get; set; }
+
+    /// <summary>Raised when the back button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+
+    /// <summary>Raised when a station row is tapped; carries the station.</summary>
+    [Parameter]
+    public EventCallback<Station> OnPick { get; set; }
+
+    /// <summary>The stations matching the search text.</summary>
+    private IReadOnlyList<Station> Shown =>
+        string.IsNullOrWhiteSpace(Search) ? Stations : Stations.Where(station => station.Name.Contains(Search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    /// <summary>The shown stations grouped under their first letter, in list order.</summary>
+    private IReadOnlyList<Section> Sections =>
+        [.. Shown.GroupBy(station => LetterOf(station.Name)).Select(group => new Section(group.Key, [.. group]))];
+
+    private string? ResultText =>
+        string.IsNullOrWhiteSpace(Search) ? null : $"{Shown.Count} {(Shown.Count == 1 ? "result" : "results")}";
+
+    private static string LetterOf(string name)
+    {
+        var letter = char.ToUpperInvariant(name[0]);
+        return letter is >= 'A' and <= 'Z' ? letter.ToString() : "#";
+    }
+
+    private sealed record Section(string Letter, IReadOnlyList<Station> Stations);
+}
