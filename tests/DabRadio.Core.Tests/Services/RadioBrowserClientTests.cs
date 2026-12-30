@@ -60,7 +60,7 @@ public class RadioBrowserClientTests
     [Test]
     public async Task ResolveStream_requests_url_endpoint()
     {
-        var handler = new StubHandler("https://stream.example/url.mp3");
+        var handler = new StubHandler("""{"ok":true,"url":"https://stream.example/url.mp3"}""");
         using var client = new RadioBrowserClient(handler);
         var station = new Station("uuid-1", "A", "https://old", null, null, null, false);
 
@@ -71,6 +71,42 @@ public class RadioBrowserClientTests
             Assert.That(handler.Request!.RequestUri!.AbsoluteUri, Is.EqualTo("https://all.api.radio-browser.info/json/url/uuid-1"));
             Assert.That(result.Loaded(), Is.EqualTo("https://stream.example/url.mp3"));
         });
+    }
+
+    [Test]
+    public async Task ResolveStream_returns_failed_with_the_api_message_when_there_is_no_url()
+    {
+        using var client = new RadioBrowserClient(new StubHandler("""{"ok":false,"message":"station not found"}"""));
+        var station = new Station("uuid-1", "A", "https://old", null, null, null, false);
+
+        var result = await client.ResolveStreamAsync(station);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+            Assert.That((result.Value as ReadFailed)?.Reason, Is.EqualTo("station not found"));
+        });
+    }
+
+    [Test]
+    public async Task Search_lists_each_station_name_once()
+    {
+        var handler = new StubHandler("""
+        [
+          {"stationuuid":"uuid-1","name":"Kiss","url_resolved":"https://stream.example/kiss-1.mp3"},
+          {"stationuuid":"uuid-2","name":"KISS","url_resolved":"https://stream.example/kiss-2.mp3"},
+          {"stationuuid":"uuid-3","name":"LBC","url_resolved":"https://stream.example/lbc.mp3"}
+        ]
+        """);
+        using var client = new RadioBrowserClient(handler);
+
+        var result = await client.SearchAsync();
+
+        Assert.That(result.Loaded(), Is.EqualTo(new[]
+        {
+            new Station("uuid-1", "Kiss", "https://stream.example/kiss-1.mp3", null, null, null, false),
+            new Station("uuid-3", "LBC", "https://stream.example/lbc.mp3", null, null, null, false),
+        }), "the API repeats a name per stream entry; the first one wins");
     }
 
     [Test]

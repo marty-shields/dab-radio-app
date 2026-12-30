@@ -166,8 +166,6 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                     StartPlayback(player, station, url);
                     return;
                 }
-
-                resolved = new ReadFailed("Stream resolution failed");
             }
             else
             {

@@ -51,6 +51,8 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
         var stations = rows
             .Where(row => !string.IsNullOrWhiteSpace(row.StationUuid) && !string.IsNullOrWhiteSpace(row.Name) && !string.IsNullOrWhiteSpace(row.UrlResolved))
             .Select(row => new Station(row.StationUuid!, row.Name!.Trim(), row.UrlResolved!, row.Favicon, row.Codec, row.Bitrate, row.Hls == 1))
+            // The API lists a station once per stream entry; the list shows each name once.
+            .DistinctBy(station => station.Name, StringComparer.OrdinalIgnoreCase)
             .OrderBy(station => station.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         return new ReadResult<IReadOnlyList<Station>>(stations);
@@ -61,12 +63,21 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
         var uri = new Uri($"https://all.api.radio-browser.info/json/url/{Uri.EscapeDataString(station.StationUuid)}");
         try
         {
-            var url = await http.GetStringAsync(uri, cancellationToken);
-            if (string.IsNullOrWhiteSpace(url))
+            var body = await http.GetStringAsync(uri, cancellationToken);
+            if (string.IsNullOrWhiteSpace(body))
             {
                 return new ReadFailed("Empty response");
             }
-            var trimmed = url.Trim();
+
+            // The endpoint answers with a JSON envelope carrying the stream URL, not the URL alone.
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("url", out var urlElement) || urlElement.ValueKind != JsonValueKind.String)
+            {
+                var message = doc.RootElement.TryGetProperty("message", out var messageElement) ? messageElement.GetString() : null;
+                return new ReadFailed(string.IsNullOrWhiteSpace(message) ? "No stream URL in response" : message);
+            }
+
+            var trimmed = (urlElement.GetString() ?? "").Trim();
             if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)
             {
                 return new ReadFailed("Invalid URL scheme");
