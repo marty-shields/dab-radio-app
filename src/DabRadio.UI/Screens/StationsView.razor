@@ -1,6 +1,8 @@
 <AppScreen Title="Stations" OnBack="OnBack" OnRefresh="OnRefresh">
     <Toolbar>
-        <SearchField Value="@Search" ValueChanged="OnSearchChanged" Placeholder="Search stations" AriaLabel="Search stations" ResultText="@ResultText" TestId="search" />
+        <div class="toolbar-row">
+            <SearchField Value="@Search" ValueChanged="OnSearchChanged" Placeholder="Search stations" AriaLabel="Search stations" ResultText="@ResultText" TestId="search" />
+        </div>
     </Toolbar>
     <ChildContent>
     <div class="stations">

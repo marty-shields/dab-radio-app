@@ -20,16 +20,16 @@ package() { mkdir -p "$1"; echo "<localPackage/>" > "$1/package.xml"; echo "Pkg.
 if [[ "$1" == --list_installed ]]; then
   echo "Installed packages:"
   echo "  Path                                    | Version | Description      | Location"
-  [[ -f "$ANDROID_HOME/emulator/package.xml" ]] && echo "  emulator                                | 37.2.13 | Android Emulator | emulator"
+  [[ -f "$ANDROID_HOME/emulator/package.xml" ]] && echo "  emulator                                | 37.3.10 | Android Emulator | emulator"
   [[ -f "$image/package.xml" ]] && echo "  system-images;android-36;default;x86_64 | 2       | System Image     | system-images/android-36/default/x86_64"
   exit 0
 fi
 [[ -d "$ANDROID_HOME/emulator" ]] && echo leftover >> "$WORK/tries" || echo clean >> "$WORK/tries"
 case "$(sed -n "$(wc -l < "$WORK/tries")p" "$WORK/plan")" in
-  ok) package "$ANDROID_HOME/emulator" 37.2.13; package "$image" 2 ;;
+  ok) package "$ANDROID_HOME/emulator" 37.3.10; package "$image" 2 ;;
   truncated) mkdir -p "$ANDROID_HOME/emulator/lib"; echo "Error on ZipFile unknown archive"; exit 1 ;;
-  license) package "$ANDROID_HOME/emulator" 37.2.13; echo "Skipping following packages as the license is not accepted:" ;;
-  newer) package "$ANDROID_HOME/emulator" 37.3.1; package "$image" 2 ;;
+  license) package "$ANDROID_HOME/emulator" 37.3.10; echo "Skipping following packages as the license is not accepted:" ;;
+  newer) package "$ANDROID_HOME/emulator" 37.4.1; package "$image" 2 ;;
 esac
 exit 0
 FAKE
@@ -39,7 +39,7 @@ reset() { rm -rf "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images"; : > "$w
 install() { out=$(bash "$script" install 2>&1); status=$?; }
 tries() { paste -s -d ' ' "$work/tries"; }
 
-check "cache: the key names the pinned versions" "key=android-emulator-37.2.13-android-36-default-x86_64-r2-v1" \
+check "cache: the key names the pinned versions" "key=android-emulator-37.3.10-android-36-default-x86_64-r2-v1" \
   "$(bash "$script" cache | head -n 1)"
 check "cache: the paths are the two package folders" "$ANDROID_HOME/emulator
 $ANDROID_HOME/system-images/android-36/default/x86_64" "$(bash "$script" cache | sed -n '/^path<<PATHS$/,/^PATHS$/p' | sed '1d;$d')"
@@ -68,7 +68,7 @@ reset newer
 install
 check "install: a newer stable emulator installs" "0" "$status"
 check "check: an emulator newer than the pin fails, naming both versions" "1 yes" \
-  "$(bash "$script" check > "$work/check.out"; echo $?) $(grep -q 'revision 37.3.1, not the pinned 37.2.13' "$work/check.out" && echo yes)"
+  "$(bash "$script" check > "$work/check.out"; echo $?) $(grep -q 'revision 37.4.1, not the pinned 37.3.10' "$work/check.out" && echo yes)"
 
 reset ok
 check "check: nothing installed fails" "1 2" \
