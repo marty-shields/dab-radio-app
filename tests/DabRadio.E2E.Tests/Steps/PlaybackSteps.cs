@@ -24,4 +24,13 @@ public sealed class PlaybackSteps(WebView web)
     {
         web.Eventually(() => web.Exists("stop"), Is.True, $"playing within {seconds}s");
     }
+
+    [Then(@"home shows playing or a playback error within (.*) seconds")]
+    public void ThenHomeShowsPlayingOrError(int seconds)
+    {
+        web.WaitUntil(
+            () => web.Exists("stop") || web.Exists("home-error"),
+            $"playing or a playback error within {seconds}s",
+            TimeSpan.FromSeconds(seconds));
+    }
 }

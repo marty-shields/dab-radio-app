@@ -26,12 +26,16 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private const int StateBuffering = 1;
     private const int StateReady = 2;
 
+    // A live stream buffers for seconds, not minutes; silence this long means the stream stalled and ExoPlayer will not say so.
+    private const int BufferingWatchdogSeconds = 30;
+
     private IExoPlayer? player;
     private PlaybackListener? listener;
     private AudioManager? audio;
     private AudioFocusRequestClass? focusRequest;
     private FocusListener? focusListener;
     private CancellationTokenSource? retryCts;
+    private CancellationTokenSource? watchdogCts;
     private bool notificationRequested;
 
     public Media3StationPlayer(IRadioBrowserClient client, ILogger<Media3StationPlayer> logger)
@@ -69,6 +73,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     public void Stop()
     {
         CancelRetry();
+        CancelBufferingWatchdog();
         lock (sync) { player?.Stop(); }
         AbandonAudioFocus();
         machine.Reset();
@@ -78,6 +83,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     public void Show(Station station)
     {
         CancelRetry();
+        CancelBufferingWatchdog();
         lock (sync) { player?.Stop(); }
         machine.Reset();
         Current = station;
@@ -86,6 +92,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     public void Dispose()
     {
         CancelRetry();
+        CancelBufferingWatchdog();
         lock (sync)
         {
             var player = this.player;
@@ -114,18 +121,22 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
         else if (playbackState == StateReady && playWhenReady)
         {
+            CancelBufferingWatchdog();
             machine.OnPlaying();
             Log.LogPlaybackStarted(logger, Current?.StationUuid ?? string.Empty);
         }
         else if (playbackState == StateReady && !playWhenReady)
         {
+            CancelBufferingWatchdog();
             machine.OnStopped();
         }
     }
 
-    internal void OnPlaybackError(PlaybackException? error)
+    internal void OnPlaybackError(PlaybackException? error) => FailPlayback(error?.Message ?? "Unknown error");
+
+    private void FailPlayback(string reason)
     {
-        var reason = error?.Message ?? "Unknown error";
+        CancelBufferingWatchdog();
         var delay = machine.OnFailure(reason);
         Log.LogPlaybackFailed(logger, Current?.StationUuid ?? string.Empty, reason);
         if (delay is not TimeSpan retryDelay || Current is not Station station)
@@ -160,7 +171,20 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
             var player = EnsurePlayer();
             if (player is not null)
             {
-                resolved = await client.ResolveStreamAsync(station, token);
+                try
+                {
+                    resolved = await client.ResolveStreamAsync(station, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    // A timeout or socket failure must reach the retry path, not kill playback silently.
+                    resolved = new ReadFailed(e.Message);
+                }
+
                 if (resolved is string url)
                 {
                     StartPlayback(player, station, url);
@@ -250,6 +274,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         player.SetMediaItem(item);
         player.Prepare();
         player.PlayWhenReady = true;
+        StartBufferingWatchdog();
         RequestAudioFocus();
         StartService();
     }
@@ -335,6 +360,50 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
             retryCts?.Dispose();
             retryCts = null;
         }
+    }
+
+    private void StartBufferingWatchdog()
+    {
+        CancelBufferingWatchdog();
+        var cts = new CancellationTokenSource();
+        lock (sync)
+        {
+            watchdogCts = cts;
+        }
+
+        _ = WatchdogAsync(cts.Token);
+    }
+
+    private async Task WatchdogAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(BufferingWatchdogSeconds), token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested || State != PlayerState.Buffering)
+        {
+            return;
+        }
+
+        FailPlayback("Stream stalled while buffering");
+    }
+
+    private void CancelBufferingWatchdog()
+    {
+        CancellationTokenSource? cts;
+        lock (sync)
+        {
+            cts = watchdogCts;
+            watchdogCts = null;
+        }
+
+        cts?.Cancel();
+        cts?.Dispose();
     }
 
     private void OnMachineStateChanged() => StateChanged?.Invoke();

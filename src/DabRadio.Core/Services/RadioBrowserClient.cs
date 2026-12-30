@@ -25,6 +25,8 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
     internal RadioBrowserClient(HttpMessageHandler handler)
     {
         http = new HttpClient(handler);
+        // A stalled request must fail into the retry path, not hang playback on "Buffering" forever.
+        http.Timeout = TimeSpan.FromSeconds(15);
         http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
     }
 
