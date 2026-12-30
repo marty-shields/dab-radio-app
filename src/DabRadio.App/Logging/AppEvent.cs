@@ -45,4 +45,7 @@ internal enum AppEvent
 
     /// <summary>Media session service started.</summary>
     ServiceStarted = 5054,
+
+    /// <summary>The service could not promote itself to the foreground; the reason it gave.</summary>
+    ForegroundPromotionFailed = 5055,
 }
