@@ -12,6 +12,7 @@
   "overrides": {
     "axios": "1.22.0",
     "body-parser": "2.4.0",
+    "minimatch": "11.0.31",
     "shell-quote": "1.11.0"
   }
 }
