@@ -16,9 +16,6 @@ public sealed class PlaybackSteps(WebView web)
         web.FindAll(StationRows).First().Click();
     }
 
-    [When(@"I tap Play")]
-    public void WhenTapPlay() => web.Tap("play");
-
     [Then(@"home shows playing transport within (.*) seconds")]
     public void ThenHomeShowsPlaying(int seconds)
     {
