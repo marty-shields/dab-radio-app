@@ -1,4 +1,5 @@
 @page "/"
+@implements IDisposable
 @inject IStationPlayer Player
 @inject IStationCache Cache
 @inject ILastStationStore Store
@@ -25,6 +26,8 @@
     {
         Player.StateChanged -= OnStateChanged;
     }
+
+    void IDisposable.Dispose() => Dispose();
 
     private void OnStateChanged() => InvokeAsync(StateHasChanged);
 

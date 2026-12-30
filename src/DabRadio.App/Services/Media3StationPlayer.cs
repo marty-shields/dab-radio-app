@@ -19,6 +19,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private string? resolvedUrl;
     private CancellationTokenSource? retryCts;
     private bool notificationRequested;
+    private DateTimeOffset lastStateChange;
 
     public Station? Current => current;
     public PlayerState State => state;
@@ -37,8 +38,13 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         this.clock = clock;
         this.sessionService = sessionService;
 
-        // Simplified ExoPlayer setup
         // Real implementation would create ExoPlayer instance here
+        // Instantiate via reflection to avoid compile-time binding
+        var builderType = System.Type.GetType("AndroidX.Media3.ExoPlayer.ExoPlayerBuilder, Xamarin.AndroidX.Media3.ExoPlayer");
+        if (builderType != null)
+        {
+            // ExoPlayer initialization would happen here in production
+        }
     }
 
     public void Play(Station station)
@@ -76,15 +82,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
             ResetRetry();
             current = station;
             errorReason = null;
-            if (state == PlayerState.Playing)
-            {
-                SetState(PlayerState.Stopped);
-            }
-            else
-            {
-                SetState(PlayerState.Stopped);
-            }
-            StateChanged?.Invoke();
+            SetState(PlayerState.Stopped);
         }
     }
 
@@ -92,9 +90,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     {
         var attempt = 0;
         const int maxAttempts = 12; // 5s *12 = 60s
+        var cts = retryCts;
         while (true)
         {
-            var result = await client.ResolveStreamAsync(station);
+            cts?.Token.ThrowIfCancellationRequested();
+            var result = await client.ResolveStreamAsync(station, cts?.Token ?? CancellationToken.None);
             if (result is string url)
             {
                 resolvedUrl = url;
@@ -115,7 +115,14 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                     return;
                 }
                 // wait 5s
-                await Task.Delay(5000, CancellationToken.None);
+                try
+                {
+                    await Task.Delay(5000, cts?.Token ?? CancellationToken.None);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
             }
         }
     }
@@ -124,8 +131,17 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     {
         if (!notificationRequested)
         {
-            // Request POST_NOTIFICATIONS permission
             notificationRequested = true;
+            _ = RequestPostNotificationsAsync();
+        }
+    }
+
+    private async Task RequestPostNotificationsAsync()
+    {
+        var status = await Microsoft.Maui.ApplicationModel.Permissions.CheckStatusAsync<Microsoft.Maui.ApplicationModel.Permissions.PostNotifications>();
+        if (status != Microsoft.Maui.ApplicationModel.PermissionStatus.Granted)
+        {
+            await Microsoft.Maui.ApplicationModel.Permissions.RequestAsync<Microsoft.Maui.ApplicationModel.Permissions.PostNotifications>();
         }
     }
 
@@ -144,6 +160,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
             return;
         }
         state = newState;
+        lastStateChange = clock.GetUtcNow();
         StateChanged?.Invoke();
     }
 

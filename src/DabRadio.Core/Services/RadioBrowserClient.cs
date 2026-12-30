@@ -58,19 +58,28 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
 
     public async Task<ReadResult<string>> ResolveStreamAsync(Station station, CancellationToken cancellationToken = default)
     {
-        var uri = new Uri($"https://all.api.radio-browser.info/json/url/{station.StationUuid}");
+        var uri = new Uri($"https://all.api.radio-browser.info/json/url/{Uri.EscapeDataString(station.StationUuid)}");
         try
         {
             var url = await http.GetStringAsync(uri, cancellationToken);
             if (string.IsNullOrWhiteSpace(url))
             {
-                return new ReadFailed();
+                return new ReadFailed("Empty response");
             }
-            return new ReadResult<string>(url.Trim());
+            var trimmed = url.Trim();
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)
+            {
+                return new ReadFailed("Invalid URL scheme");
+            }
+            if (string.IsNullOrEmpty(parsed.Host))
+            {
+                return new ReadFailed("Invalid URL host");
+            }
+            return new ReadResult<string>(trimmed);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException)
         {
-            return new ReadFailed();
+            return new ReadFailed(e.Message);
         }
     }
 

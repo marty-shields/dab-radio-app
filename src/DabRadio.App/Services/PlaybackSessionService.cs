@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace DabRadio.App.Services;
 
 [Service(Exported = false)]
-public sealed partial class PlaybackSessionService
+public sealed partial class PlaybackSessionService : Service
 {
     private readonly ILogger<PlaybackSessionService> logger;
     private bool started;
@@ -15,6 +15,13 @@ public sealed partial class PlaybackSessionService
     {
         this.logger = logger;
     }
+
+    public PlaybackSessionService()
+    {
+        this.logger = null!;
+    }
+
+    public override Android.OS.IBinder? OnBind(Android.Content.Intent? intent) => null;
 
     public void Start(Station station)
     {

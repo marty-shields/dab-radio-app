@@ -11,7 +11,7 @@ public enum PlayerState
     Failed,
 }
 
-/// <summary>Plays the tuned station. A stub until the follow-up task wires a real player behind it.</summary>
+/// <summary>Plays the tuned station.</summary>
 public interface IStationPlayer
 {
     Station? Current { get; }

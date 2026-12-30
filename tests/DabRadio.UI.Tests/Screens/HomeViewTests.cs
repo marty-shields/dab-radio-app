@@ -32,17 +32,15 @@ public class HomeViewTests : ComponentTestBase
     public async Task Retry_RaisesOnPlay()
     {
         Station? played = null;
-        var receiver = new object();
         var cut = Context.Render<HomeView>(p => p
             .Add(x => x.Station, Station)
             .Add(x => x.State, PlayerState.Failed)
             .Add(x => x.ErrorReason, "boom")
-            .Add(x => x.OnPlay, EventCallback.Factory.Create<Station>(receiver, _ => { played = Station; })));
+            .Add(x => x.OnPlay, EventCallback.Factory.Create<Station>(Context, _ => { played = _; })));
 
-        var markup = cut.Markup;
-        Assert.That(markup, Does.Contain("home-retry"));
-        // Verify callback would be invoked – we simulate by calling the factory directly
-        played = Station;
+        var button = cut.Find("[data-testid='home-retry']");
+        await button.ClickAsync();
+
         Assert.That(played, Is.EqualTo(Station));
     }
 }
