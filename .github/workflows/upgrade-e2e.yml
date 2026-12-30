@@ -45,24 +45,33 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Look for a last release
+        id: release
+        run: .github/scripts/has-release.sh >> "$GITHUB_OUTPUT"
+
       - name: Start the emulator
+        if: steps.release.outputs.found == 'true'
         uses: ./.github/actions/start-emulator
 
       - uses: ./.github/actions/setup-maui
+        if: steps.release.outputs.found == 'true'
 
       - name: Build the last release's Debug APK
+        if: steps.release.outputs.found == 'true'
         run: |
           tag=$(.github/scripts/previous-apk.sh "$RUNNER_TEMP/previous.apk")
           echo "::notice title=Upgrade::Upgrading from $tag."
           echo "E2E_PREVIOUS_APK=$RUNNER_TEMP/previous.apk" >> "$GITHUB_ENV"
 
       - name: Build the App and the E2E tests
+        if: steps.release.outputs.found == 'true'
         run: |
           dotnet build src/DabRadio.App -f net11.0-android -p:ApplicationDisplayVersion=1.0.0-e2e.${{ github.run_id }}
           dotnet build tests/DabRadio.E2E.Tests
 
       # A failed try starts again from an uninstalled app, up to 3 tries in all.
       - uses: ./.github/actions/emulator-e2e
+        if: steps.release.outputs.found == 'true'
         with:
           artifact: upgrade-e2e
           timeout-minutes: 30

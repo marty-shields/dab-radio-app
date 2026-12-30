@@ -114,31 +114,42 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Look for a last release
+        id: release
+        run: .github/scripts/has-release.sh >> "$GITHUB_OUTPUT"
+
       - name: Start the emulator
+        if: steps.release.outputs.found == 'true'
         uses: ./.github/actions/start-emulator
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.release.outputs.found == 'true'
         with:
           name: release-apk
           path: release-apk
 
       # Where the Android build looks for its debug keystore, so the last release's build gets the build job's key.
       - name: Use the build job's debug key
+        if: steps.release.outputs.found == 'true'
         run: install -D -m 600 release-apk/debug.keystore "$HOME/.local/share/Xamarin/Mono for Android/debug.keystore"
 
       - uses: ./.github/actions/setup-maui
+        if: steps.release.outputs.found == 'true'
 
       - name: Build the last release's Release APK
+        if: steps.release.outputs.found == 'true'
         run: |
           tag=$(.github/scripts/previous-apk.sh "$RUNNER_TEMP/previous.apk" Release)
           echo "::notice title=Upgrade::Upgrading the Release build from $tag."
           echo "E2E_PREVIOUS_APK=$RUNNER_TEMP/previous.apk" >> "$GITHUB_ENV"
 
       - name: Build the E2E tests
+        if: steps.release.outputs.found == 'true'
         run: dotnet build tests/DabRadio.E2E.Tests
 
       # A failed try starts again from an uninstalled app, up to 3 tries in all.
       - uses: ./.github/actions/emulator-e2e
+        if: steps.release.outputs.found == 'true'
         with:
           artifact: release-upgrade-e2e
           timeout-minutes: 30
