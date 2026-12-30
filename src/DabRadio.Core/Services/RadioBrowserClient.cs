@@ -16,8 +16,15 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
-    // Trailing quality markers like "(128k)" or "(320kbps)": the same station listed once per stream.
-    private static readonly Regex QualitySuffix = new(@"\s*\(\s*\d+\s*k(?:bps)?\s*\)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // Trailing text that says nothing about which station a stream is: quality tags ("(128k)",
+    // "(320kbps)"), transport/region tags ("(Official HLS)", "(UK-HLS-Akamai)", "(UK only)") and
+    // descriptive tails after a colon. Brackets holding a place name ("(Leeds)") are two different
+    // community stations, so they are not markers and stay separate.
+    private const string Marker = @"\d+\s*k(?:bps)?|uk|hls|mp3|aac|only|official|akamai|hq";
+
+    private static readonly Regex MarkerSuffix = new(
+        $@"\s*\(\s*(?:{Marker})(?:[\s,–-]*(?:{Marker}))*\s*\)\s*$|\s*:\s.*$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly HttpClient http;
 
@@ -60,7 +67,7 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
             // The API lists a station once per stream entry ("BBC Radio 1", "… (128k)", "… (320kbps)"…);
             // the list shows each station once: group by the name without its quality suffix and keep the
             // most usable variant — https before cleartext, then the higher bitrate.
-            .GroupBy(station => QualitySuffix.Replace(station.Name, string.Empty).Trim(), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(DedupKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group
                 .OrderByDescending(station => station.StreamUrl.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(station => station.Bitrate ?? 0)
@@ -69,6 +76,24 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
             .OrderBy(station => station.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         return new ReadResult<IReadOnlyList<Station>>(stations);
+    }
+
+    private static string DedupKey(Station station)
+    {
+        var name = station.Name.Trim();
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var stripped = MarkerSuffix.Replace(name, string.Empty);
+            stripped = string.Join(' ', stripped.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (stripped == name)
+            {
+                break;
+            }
+
+            name = stripped;
+        }
+
+        return name;
     }
 
     public async Task<ReadResult<string>> ResolveStreamAsync(Station station, CancellationToken cancellationToken = default)

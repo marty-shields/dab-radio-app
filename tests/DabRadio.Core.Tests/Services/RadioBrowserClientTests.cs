@@ -98,7 +98,13 @@ public class RadioBrowserClientTests
           {"stationuuid":"uuid-3","name":"LBC","url_resolved":"http://stream.example/lbc.mp3"},
           {"stationuuid":"uuid-4","name":"LBC (128k)","url_resolved":"https://stream.example/lbc-128.mp3"},
           {"stationuuid":"uuid-5","name":"Nova (128k)","url_resolved":"http://stream.example/nova.mp3","bitrate":128},
-          {"stationuuid":"uuid-6","name":"Nova","url_resolved":"http://stream.example/nova-hi.mp3","bitrate":320}
+          {"stationuuid":"uuid-6","name":"Nova","url_resolved":"http://stream.example/nova-hi.mp3","bitrate":320},
+          {"stationuuid":"uuid-7","name":"Akash Radio (Leeds)","url_resolved":"http://stream.example/leeds.mp3"},
+          {"stationuuid":"uuid-8","name":"Akash Radio (London)","url_resolved":"http://stream.example/london.mp3"},
+          {"stationuuid":"uuid-9","name":"Anthem FM: All day hits","url_resolved":"http://stream.example/anthem.mp3"},
+          {"stationuuid":"uuid-10","name":"Anthem FM (128k)","url_resolved":"http://stream.example/anthem-128.mp3"},
+          {"stationuuid":"uuid-11","name":"Dance One","url_resolved":"http://stream.example/dance.mp3"},
+          {"stationuuid":"uuid-12","name":"Dance One (Official HLS)","url_resolved":"https://stream.example/dance-hls.mp3"}
         ]
         """);
         using var client = new RadioBrowserClient(handler);
@@ -107,10 +113,14 @@ public class RadioBrowserClientTests
 
         Assert.That(result.Loaded(), Is.EqualTo(new[]
         {
+            new Station("uuid-7", "Akash Radio (Leeds)", "http://stream.example/leeds.mp3", null, null, null, false),
+            new Station("uuid-8", "Akash Radio (London)", "http://stream.example/london.mp3", null, null, null, false),
+            new Station("uuid-9", "Anthem FM", "http://stream.example/anthem.mp3", null, null, null, false),
+            new Station("uuid-12", "Dance One", "https://stream.example/dance-hls.mp3", null, null, null, false),
             new Station("uuid-1", "Kiss", "https://stream.example/kiss-1.mp3", null, null, null, false),
             new Station("uuid-4", "LBC", "https://stream.example/lbc-128.mp3", null, null, null, false),
             new Station("uuid-6", "Nova", "http://stream.example/nova-hi.mp3", null, null, 320, false),
-        }), "one row per station: quality suffixes collapse, https beats cleartext, then the higher bitrate, and the row shows the clean name");
+        }), "one row per station: quality and descriptor suffixes collapse, place names stay separate, https beats cleartext, then the higher bitrate, and the row shows the clean name");
     }
 
     [Test]
