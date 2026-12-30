@@ -132,7 +132,19 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
     }
 
-    internal void OnPlaybackError(PlaybackException? error) => FailPlayback(error?.Message ?? "Unknown error");
+    internal void OnPlaybackError(PlaybackException? error) => FailPlayback(RootCause(error) ?? "Unknown error");
+
+    // Media3's wrapper message is generic ("Source error"); the actionable detail (e.g. a blocked
+    // cleartext host, a 403, a DNS failure) sits on the innermost cause.
+    private static string? RootCause(Exception? error)
+    {
+        while (error?.InnerException is not null)
+        {
+            error = error.InnerException;
+        }
+
+        return error?.Message;
+    }
 
     private void FailPlayback(string reason)
     {
