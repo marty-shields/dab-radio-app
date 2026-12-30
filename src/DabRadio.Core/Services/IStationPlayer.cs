@@ -8,6 +8,7 @@ public enum PlayerState
     Stopped,
     Buffering,
     Playing,
+    Failed,
 }
 
 /// <summary>Plays the tuned station. A stub until the follow-up task wires a real player behind it.</summary>
@@ -16,6 +17,10 @@ public interface IStationPlayer
     Station? Current { get; }
 
     PlayerState State { get; }
+
+    string? ErrorReason { get; }
+
+    event Action? StateChanged;
 
     /// <summary>Starts the station: the only way sound begins.</summary>
     void Play(Station station);

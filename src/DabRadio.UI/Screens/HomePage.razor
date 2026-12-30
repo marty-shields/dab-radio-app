@@ -4,10 +4,11 @@
 @inject ILastStationStore Store
 @inject NavigationManager Nav
 
-<HomeView Station="Player.Current" State="Player.State"
+<HomeView Station="Player.Current" State="Player.State" ErrorReason="Player.ErrorReason"
           OnPlay="Play" OnStop="Stop"
           OnPrevious="() => StepAsync(-1)" OnNext="() => StepAsync(1)"
           OnOpenStations="@(() => Nav.NavigateTo("/stations"))" OnOpenSettings="@(() => Nav.NavigateTo("/settings"))" />
+
 
 @code {
     /// <summary>A cold start restores the last tuned station paused, never autoplaying.</summary>
@@ -17,7 +18,15 @@
         {
             Player.Show(last);
         }
+        Player.StateChanged += OnStateChanged;
     }
+
+    public void Dispose()
+    {
+        Player.StateChanged -= OnStateChanged;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
 
     private void Play(Station station)
     {

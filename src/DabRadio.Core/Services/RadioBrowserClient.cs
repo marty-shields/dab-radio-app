@@ -56,6 +56,24 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
         return new ReadResult<IReadOnlyList<Station>>(stations);
     }
 
+    public async Task<ReadResult<string>> ResolveStreamAsync(Station station, CancellationToken cancellationToken = default)
+    {
+        var uri = new Uri($"https://all.api.radio-browser.info/json/url/{station.StationUuid}");
+        try
+        {
+            var url = await http.GetStringAsync(uri, cancellationToken);
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return new ReadFailed();
+            }
+            return new ReadResult<string>(url.Trim());
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException)
+        {
+            return new ReadFailed();
+        }
+    }
+
     private sealed record Row(
         [property: JsonPropertyName("stationuuid")] string? StationUuid,
         [property: JsonPropertyName("name")] string? Name,

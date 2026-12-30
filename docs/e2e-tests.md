@@ -49,6 +49,7 @@ The scenarios that need them:
 - **Release build** (`release-e2e.yml`): one job builds the x64 Release APK, signed with the debug key and never published. On one emulator it starts cleanly (`release-smoke.sh`), then the `@release` scenarios run on it. On another, the upgrade check installs it over the last release's x64 Release APK, which `previous-apk.sh` builds with the same debug keystore, passed from the build job.
 - **Upgrade** (`@upgrade`): the Debug app in `upgrade-e2e.yml` and the Release app in `release-e2e.yml`. No scenario carries the tag yet; see [The upgrade check](#the-upgrade-check).
 - **Backup**: DAB Radio's backup and device-transfer rules exclude every domain — the app keeps nothing worth restoring — so there is no `@backup` scenario; `AndroidManifestTests` checks the rules.
+- **Playback**: the Playback feature tunes a station via search and asserts the home card reaches playing state.
 
 ## The upgrade check
 `upgrade-e2e.sh <previous apk> <tries>` runs it in two halves, so this commit's steps never drive the last release's screens. A change to a screen's selectors can't fail it.

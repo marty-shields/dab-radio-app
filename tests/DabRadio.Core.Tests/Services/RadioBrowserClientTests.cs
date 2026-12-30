@@ -57,6 +57,33 @@ public class RadioBrowserClientTests
         Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
     }
 
+    [Test]
+    public async Task ResolveStream_requests_url_endpoint()
+    {
+        var handler = new StubHandler("https://stream.example/url.mp3");
+        using var client = new RadioBrowserClient(handler);
+        var station = new Station("uuid-1", "A", "https://old", null, null, null, false);
+
+        var result = await client.ResolveStreamAsync(station);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(handler.Request!.RequestUri!.AbsoluteUri, Is.EqualTo("https://all.api.radio-browser.info/json/url/uuid-1"));
+            Assert.That(result.Loaded(), Is.EqualTo("https://stream.example/url.mp3"));
+        });
+    }
+
+    [Test]
+    public async Task ResolveStream_returns_failed_on_error()
+    {
+        using var client = new RadioBrowserClient(new StubHandler(null, new HttpRequestException("down")));
+        var station = new Station("uuid-1", "A", "https://old", null, null, null, false);
+
+        var result = await client.ResolveStreamAsync(station);
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
     private static string Fixture()
     {
         using var stream = typeof(RadioBrowserClientTests).Assembly.GetManifestResourceStream("DabRadio.Core.Tests.Fixtures.stations-search.json")!;

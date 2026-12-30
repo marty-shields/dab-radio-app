@@ -30,6 +30,14 @@
                     {
                         <Spinner Label="Buffering…" TestId="home-buffering" />
                     }
+                    else if (State == PlayerState.Failed)
+                    {
+                        <div TestId="home-error">
+                            <Typography Variant="TextVariant.MutedSmall">Playback failed</Typography>
+                            <Typography Variant="TextVariant.MutedSmall" TestId="home-error-reason">@ErrorReason</Typography>
+                            <IconButton Icon="IconName.Play" Style="IconButtonStyle.Filled" AriaLabel="Retry" TestId="home-retry" OnClick="() => OnPlay.InvokeAsync(Station!)" />
+                        </div>
+                    }
                     else
                     {
                         <div class="transport">
@@ -60,6 +68,10 @@
     /// <summary>What the player is doing with the tuned station.</summary>
     [Parameter]
     public PlayerState State { get; set; }
+
+    /// <summary>Error reason when failed.</summary>
+    [Parameter]
+    public string? ErrorReason { get; set; }
 
     /// <summary>Raised when Play is tapped; carries the tuned station.</summary>
     [Parameter]

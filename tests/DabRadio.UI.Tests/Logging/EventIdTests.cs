@@ -56,6 +56,10 @@ public partial class EventIdTests
             ["UnhandledException"] = 5031,
             ["UnobservedTaskException"] = 5033,
             ["UrlBlocked"] = 5041,
+            ["PlayRequested"] = 5051,
+            ["PlaybackStarted"] = 5052,
+            ["PlaybackFailed"] = 5053,
+            ["ServiceStarted"] = 5054,
         }));
 
     /// <summary>Each <c>AppEvent</c> member's name and value, read from its source file.</summary>

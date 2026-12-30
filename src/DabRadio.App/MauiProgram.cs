@@ -5,7 +5,6 @@ using DabRadio.Core;
 using DabRadio.Core.Logging;
 using DabRadio.Core.Services;
 using DabRadio.UI;
-using DabRadio.UI.Playback;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
@@ -23,8 +22,9 @@ public static class MauiProgram
         builder.Services.AddCore(Path.Combine(FileSystem.AppDataDirectory, "stations.json"));
         builder.Services.AddUi();
         builder.Services.AddSingleton<ILastStationStore, PreferencesLastStationStore>();
-        builder.Services.AddSingleton<IStationPlayer, FakeStationPlayer>();
+        builder.Services.AddSingleton<IStationPlayer, Media3StationPlayer>();
         builder.Services.AddSingleton<IAppVersion, AppVersion>();
+        builder.Services.AddSingleton<PlaybackSessionService>();
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();
