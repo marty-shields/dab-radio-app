@@ -46,6 +46,34 @@ It's built for one person and one phone: no accounts, no sign-up.
 - Theme follows the phone; Light and Dark can be set by hand.
 - The app version and the data it uses, in one place.
 
+<table align="center">
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/home-dark.png" />
+        <img src="docs/images/readme/home-light.png" alt="Now playing" width="150" />
+      </picture>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/stations-dark.png" />
+        <img src="docs/images/readme/stations-light.png" alt="Station list" width="150" />
+      </picture>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/settings-dark.png" />
+        <img src="docs/images/readme/settings-light.png" alt="Settings" width="150" />
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Now playing</b></sub></td>
+    <td align="center"><sub><b>Station list</b></sub></td>
+    <td align="center"><sub><b>Settings</b></sub></td>
+  </tr>
+</table>
+
 ## Install
 
 DAB Radio is sideloaded: it isn't on Google Play.

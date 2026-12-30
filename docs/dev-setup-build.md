@@ -30,10 +30,13 @@ The script fails too when the card is not 328px or the frame is not 360px, which
 ### README screenshots
 `README.md` shows screen stories, light and dark, from `docs/images/readme/`. Run the stories, then `node .github/scripts/readme-screenshots.mjs http://localhost:5056 <chrome>` retakes every row below: it opens `iframe.html?id=<story id>` in each colour scheme and saves the `.phone` element to `<file>-light.png` and `<file>-dark.png`. With `--check` it writes nothing and fails when a committed screenshot differs from its story by more than 0.01% of its pixels (about 40 of the 398,000 in a 428x931 screen), counting a pixel only when its colour moved by more than 24 (the summed absolute difference of its red, green, blue and alpha values, each 0 to 255), so a uniform token shift of 24 or less passes and anything larger is counted. Measured locally with Chrome 1255: two runs of the same story differ by 0 pixels, and changing one letter of a header word changes about 250 pixels in the light screenshot and as many in the dark one, so a one-word edit fails. CI's `google-chrome` may render differently from that build; the `story-layout` run on the PR is the cross-build check, and the threshold is tuned there if it flags an unchanged screen. The comparison is `.github/scripts/screenshot-diff.mjs`, tested by `screenshot-diff-test.sh`. CI runs the check in `story-layout`; when it fails, the job's `readme-screenshots` artifact holds the retaken images. A screen that changes look retakes its screenshots in the same PR. To add a screenshot, add a row here and to the README; the script reads this table.
 
-No screenshots are committed yet. The table is empty until the first screen stories are captured:
+The screenshots the README shows, one row per screen story state:
 
 | File | Story id |
 |---|---|
+| `home` | `dab-radio-screens-home--playing` |
+| `stations` | `dab-radio-screens-stations--alphabetical` |
+| `settings` | `dab-radio-screens-settings--system` |
 
 `icon.svg` is the radio glyph and its shadow on the icon background. `node .github/scripts/app-icon.mjs` writes it with the rest of the icon and splash art from the committed glyph ([App icon](../src/DabRadio.UI.Stories/Stories/Foundations/AppIcon.md)).
 

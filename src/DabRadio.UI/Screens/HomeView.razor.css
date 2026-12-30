@@ -2,7 +2,6 @@
 .home {
     display: flex;
     flex-direction: column;
-    align-items: center;
     justify-content: center;
     min-height: 100%;
 }
@@ -16,13 +15,15 @@
     text-align: center;
 }
 
-/* The artwork tile: the station's favicon over a secondary-coloured square, rounded like the kit's cards. */
+/* The artwork tile: the station's favicon over a secondary-coloured square, centred like the wireframe's 144px tile
+   (4.5 × --space-8, the kit's own calc-for-a-size pattern, because the kit ships no tile-size token). */
 .art {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
-    aspect-ratio: 1;
+    width: calc(var(--space-8) * 4.5);
+    height: calc(var(--space-8) * 4.5);
+    margin: var(--space-2) auto var(--space-3);
     overflow: hidden;
     border-radius: var(--radius-lg);
     background-color: var(--color-secondary);

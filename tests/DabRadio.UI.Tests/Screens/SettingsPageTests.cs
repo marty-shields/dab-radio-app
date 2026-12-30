@@ -109,6 +109,14 @@ public class SettingsPageTests : ComponentTestBase
     }
 
     [Test]
+    public void ShowsTheStationDataAttribution()
+    {
+        var cut = Context.Render<SettingsPage>();
+
+        Assert.That(cut.Find("[data-testid=attribution]").TextContent, Does.Contain("Station data © radio-browser.info contributors"));
+    }
+
+    [Test]
     public async Task Back_GoesHome()
     {
         Context.JSInterop.Setup<string>("shieldsTheme.get", _ => true).SetResult("system");

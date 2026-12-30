@@ -10,3 +10,10 @@
     flex-direction: column;
     gap: var(--space-3);
 }
+
+/* The version and the attribution sit together under the sections. */
+.version {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
