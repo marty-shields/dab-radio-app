@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using DabRadio.Core.Domain;
 
 namespace DabRadio.Core.Services;
@@ -14,6 +15,9 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
         "https://de1.api.radio-browser.info/json/stations/search?countrycode=GB&hidebroken=true&order=name");
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+    // Trailing quality markers like "(128k)" or "(320kbps)": the same station listed once per stream.
+    private static readonly Regex QualitySuffix = new(@"\s*\(\s*\d+\s*k(?:bps)?\s*\)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly HttpClient http;
 
@@ -53,8 +57,15 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
         var stations = rows
             .Where(row => !string.IsNullOrWhiteSpace(row.StationUuid) && !string.IsNullOrWhiteSpace(row.Name) && !string.IsNullOrWhiteSpace(row.UrlResolved))
             .Select(row => new Station(row.StationUuid!, row.Name!.Trim(), row.UrlResolved!, row.Favicon, row.Codec, row.Bitrate, row.Hls == 1))
-            // The API lists a station once per stream entry; the list shows each name once.
-            .DistinctBy(station => station.Name, StringComparer.OrdinalIgnoreCase)
+            // The API lists a station once per stream entry ("BBC Radio 1", "… (128k)", "… (320kbps)"…);
+            // the list shows each station once: group by the name without its quality suffix and keep the
+            // most usable variant — https before cleartext, then the higher bitrate.
+            .GroupBy(station => QualitySuffix.Replace(station.Name, string.Empty).Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(group => group
+                .OrderByDescending(station => station.StreamUrl.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(station => station.Bitrate ?? 0)
+                .First() with
+            { Name = group.Key })
             .OrderBy(station => station.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         return new ReadResult<IReadOnlyList<Station>>(stations);
