@@ -1,7 +1,7 @@
 <AppScreen Title="Stations" OnBack="OnBack" OnRefresh="OnRefresh">
     <Toolbar>
         <div class="toolbar-row">
-            <SearchField Value="@Search" ValueChanged="OnSearchChanged" Placeholder="Search stations" AriaLabel="Search stations" ResultText="@ResultText" TestId="search" />
+            <SearchField Value="@Search" ValueChanged="OnSearchChanged" Placeholder="Search stations" AriaLabel="Search stations" TestId="search" />
         </div>
     </Toolbar>
     <ChildContent>
@@ -79,9 +79,6 @@
     /// <summary>The shown stations grouped under their first letter, in list order.</summary>
     private IReadOnlyList<Section> Sections =>
         [.. Shown.GroupBy(station => LetterOf(station.Name)).Select(group => new Section(group.Key, [.. group]))];
-
-    private string? ResultText =>
-        string.IsNullOrWhiteSpace(Search) ? null : $"{Shown.Count} {(Shown.Count == 1 ? "result" : "results")}";
 
     private static string LetterOf(string name)
     {

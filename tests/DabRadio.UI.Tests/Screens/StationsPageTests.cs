@@ -41,7 +41,7 @@ public class StationsPageTests : ComponentTestBase
     }
 
     [Test]
-    public async Task Search_FiltersTheListAndCountsTheResults()
+    public async Task Search_FiltersTheList()
     {
         var cut = Context.Render<StationsPage>();
 
@@ -51,7 +51,6 @@ public class StationsPageTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(cut.FindAll("[data-testid^=station-]"), Has.Count.EqualTo(2), "Only the two BBC Radio stations match.");
-            Assert.That(cut.Find("[data-testid=search-results]").TextContent, Is.EqualTo("2 results"));
         });
 
         cut.Find("[data-testid=search]").Input("zzz");
@@ -61,7 +60,6 @@ public class StationsPageTests : ComponentTestBase
         {
             Assert.That(cut.FindAll("[data-testid^=station-]"), Is.Empty);
             Assert.That(cut.Find("[data-testid=stations-empty-message]").TextContent, Is.EqualTo("No stations match"));
-            Assert.That(cut.Find("[data-testid=search-results]").TextContent, Is.EqualTo("0 results"));
         });
     }
 
