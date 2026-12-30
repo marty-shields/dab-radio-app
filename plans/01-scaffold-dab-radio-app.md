@@ -35,9 +35,11 @@ Reference repos cloned for copying at `/tmp/ref/`: `calorie-tracker-app`, `worko
 - Cold start restores the last-tuned station paused (no autoplay), persisted via MAUI preferences.
 - Playback is stubbed in this plan (fake player behind an interface); Media3/ExoPlayer is the
   follow-up task.
-- Kit playback icons: Martin adds them in a separate agent in parallel (plan 02); this scaffold
-  pins Shields.UI 2.1.0 and lands the four icon-dependent widgets (transport ×3 + Stations button)
-  as its last commit, against kit 2.2.0 once published.
+- Kit playback icons: Martin adds them in a separate agent (plan 02). **This build waits for the
+  kit release**: it starts only once the new Shields.UI version (2.2.0 expected) is published on
+  nuget.org, and pins that version from the start — the four icon-dependent widgets (transport ×3 +
+  Stations button) land in the same implementation; the earlier "pin 2.1.0, upgrade last" sequencing
+  is obsolete.
 - App icon: decided — glyph **B (vintage radio: grille lines, two knobs, antenna)** in the
   **ice** gradient (Martin, latest round). House style: `#173535` background shared with the app
   family, dark shadow copy, monochrome variant, `palette.json`. Files live in `assets/icon/`
@@ -61,8 +63,8 @@ Reference repos cloned for copying at `/tmp/ref/`: `calorie-tracker-app`, `worko
   11.0.0/11.0.100, AVD `CalorieTracker_Local_API36` in `~/.android/avd`, emulator at
   `/home/martin/Android/Sdk/emulator/emulator` (`ANDROID_HOME` is empty in the shell).
 - `gh` authenticated as `marty-shields`; repo `/home/martin/.t3/projects/dab-radio` clean on
-  `main` with `README.md` and `assets/icon.svg` (placeholder "DR"), plus now `docs/design/`
-  and `plans/`.
+  `main` with `README.md`, `docs/design/wireframes.html`, `plans/` and the committed icon set
+  (the initial "DR" placeholder `assets/icon.svg` was replaced by the glyph B set in `141241d`).
 - App icon set exists: `assets/icon/{appicon,appiconfg,appicon_monochrome}.svg`, `palette.json`
   and a composed `assets/icon.svg`, verified against both reference apps' house style.
 - radio-browser.info API live-tested: `/json/stations/search?countrycode=GB&hidebroken=true` returns
@@ -175,8 +177,8 @@ table naming the kit component/token for every part).
 ## Resolved answers (Martin, latest round)
 
 1. Playback: stubbed here; Media3/ExoPlayer is the follow-up task.
-2. Kit icons: Martin runs that work in a separate agent now (factory-build on plan 02);
-   consumption strategy above.
+2. Kit icons: Martin runs that work in a separate agent now (factory-build on plan 02); this
+   scaffold waits for the kit release on nuget.org and pins the published version from the start.
 3. UK filter: yes — `countrycode=GB` + `hidebroken=true`; 2 689 stations, complete A–Z, no cap.
 4. Cold start: restore the last-tuned station paused, no autoplay.
 5. Stations pull-to-refresh: yes.
