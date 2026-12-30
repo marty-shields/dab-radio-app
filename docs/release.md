@@ -17,7 +17,7 @@ See the README's [Install](../README.md#install). An update installs over the ap
 
 ## Keystore handling
 - PKCS12, RSA 4096, valid 10000 days, one password for the store and the key.
-- Release cert SHA-256: `5D:6A:C3:4B:86:B8:29:8D:04:DE:18:5C:9B:D8:3C:27:C8:31:76:CB:F9:BD:F8:35:A8:CA:C4:95:57:1B:CD:AC`. It is also `CERT_SHA256` in `release.yml`.
+- Release cert SHA-256: `0A:49:0A:F3:D7:ED:0D:8B:22:A9:AD:6F:25:28:43:AB:ED:35:A4:3F:31:1C:C6:D4:A7:6D:12:40:E0:12:A4:4F`. It is also `CERT_SHA256` in `release.yml`.
 - The keystore file lives outside the repo and is gitignored. CI gets it only through the `release` environment's secrets (base64 for the file) and deletes it after the build.
 - The owner keeps one backup of the keystore file with its passwords and alias, in a private location that is not recorded in the repo.
 - Local Release builds are signed with the debug key.

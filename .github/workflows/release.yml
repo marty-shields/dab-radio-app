@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # The release signing cert's SHA-256.
-  CERT_SHA256: '5D:6A:C3:4B:86:B8:29:8D:04:DE:18:5C:9B:D8:3C:27:C8:31:76:CB:F9:BD:F8:35:A8:CA:C4:95:57:1B:CD:AC'
+  CERT_SHA256: '0A:49:0A:F3:D7:ED:0D:8B:22:A9:AD:6F:25:28:43:AB:ED:35:A4:3F:31:1C:C6:D4:A7:6D:12:40:E0:12:A4:4F'
 
 jobs:
   version:
