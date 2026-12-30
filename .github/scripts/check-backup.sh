@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: check-backup.sh <apk> <true|false> <backup_rules|no_backup>
 # Fails unless the APK's manifest sets android:allowBackup to the expected value and android:dataExtractionRules to the
-# expected rules file, and that file says what it should: backup_rules includes only the database, no_backup includes nothing.
+# expected rules file, and that file includes nothing: DAB Radio keeps nothing worth restoring, so both rules files exclude every domain.
 set -euo pipefail
 apk="$1"; expected="$2"; rules="$3"
 tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
@@ -34,12 +34,9 @@ includes=$(awk '
   in_include && /A: path=/ { match($0, /Raw: "[^"]*"/); print section ": " domain "/" substr($0, RSTART + 6, RLENGTH - 7) }
 ' <<<"$tree")
 case "$rules" in
-  backup_rules) want=$'cloud-backup: file/dabradio.db3\ndevice-transfer: file/dabradio.db3' ;;
-  no_backup) want="" ;;
+  backup_rules|no_backup) want="" ;;
   *) fail "Unknown rules file $rules." ;;
 esac
 [[ "$includes" == "$want" ]] || fail "$name's xml/$rules includes:"$'\n'"${includes:-nothing}"$'\n'"expected:"$'\n'"${want:-nothing}"
-if [[ "$rules" == no_backup ]]; then
-  [[ $(grep -c 'E: exclude' <<<"$tree") -ge 2 ]] || fail "$name's xml/no_backup excludes nothing."
-fi
+[[ $(grep -c 'E: exclude' <<<"$tree") -ge 2 ]] || fail "$name's xml/$rules excludes nothing."
 echo "Checked: $name allowBackup=$actual dataExtractionRules=xml/$rules"

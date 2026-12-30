@@ -90,6 +90,7 @@ public class HomePageTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(Player.Current, Is.EqualTo(SampleData.Stations[0]), "Next from the last station wraps to the first.");
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing), "Next is an explicit tap, so the neighbour plays.");
             Assert.That(Store.Saved, Is.EqualTo(SampleData.Stations[0]));
         });
     }
@@ -103,7 +104,11 @@ public class HomePageTests : ComponentTestBase
         cut.Find("[data-testid=previous]").Click();
         await WaitForRendererAsync();
 
-        Assert.That(Player.Current, Is.EqualTo(SampleData.Stations[^1]), "Previous from the first station wraps to the last.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.EqualTo(SampleData.Stations[^1]), "Previous from the first station wraps to the last.");
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing), "Previous is an explicit tap, so the neighbour plays.");
+        });
     }
 
     [Test]

@@ -9,11 +9,11 @@ The app's opening screen: the last tuned station, or nothing yet. View: `HomeVie
 | Part | Content |
 |---|---|
 | Top bar | Back arrow hidden on Home; title "DAB Radio"; an **IconButton** "Stations" (list icon) and "Settings" (gear icon) at the top right. |
-| Idle | `EmptyState`: "No station yet" and the hint "Pick one from the stations list". |
+| Idle | `EmptyState`: "No station selected" and the hint "Open Stations and pick one to start listening". |
 | Playing | A `Card` (test id `now-playing`) with the station's artwork (its favicon over a secondary tile), its name and detail line, then the transport: **IconButton**s Previous, Play/Pause and Next, centred. |
 | Paused | The same card with a Play icon; this is also what a cold start restores — the last station, paused, never autostarted. |
 | Buffering | The card with a `Spinner` "Buffering…" where the transport is; taps are ignored. |
-| Previous / Next | Walk the alphabetical station list, wrapping at the ends, and tune to the neighbour paused. |
+| Previous / Next | Walk the alphabetical station list, wrapping at the ends, and tune to the neighbour and play it. |
 
 The transport is a stub: `FakeStationPlayer` changes state and nothing plays yet; the real Media3 player arrives with the playback feature.
 

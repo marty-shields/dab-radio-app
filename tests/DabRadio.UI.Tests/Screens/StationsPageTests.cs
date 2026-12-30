@@ -29,8 +29,11 @@ public class StationsPageTests : ComponentTestBase
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.FindAll("[data-testid^=station-]"), Has.Count.EqualTo(SampleData.Stations.Count));
-            Assert.That(cut.FindAll("[data-testid=station-uuid-bbc-4]"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("[data-testid^=station-]").Select(row => row.QuerySelector("span.text")!.TextContent),
+                Is.EqualTo(SampleData.Stations.Select(station => station.Name)),
+                "The rows render in the sample's alphabetical order.");
+            Assert.That(cut.FindAll(".section .header span.title").Select(header => header.TextContent),
+                Is.EqualTo(new[] { "B", "C", "K", "L" }), "One SectionHeader per first letter, in order; the two B stations share one section.");
             Assert.That(cut.FindAll("[data-testid=stations-loading]"), Is.Empty);
             Assert.That(cut.FindAll("[data-testid=stations-failed-error]"), Is.Empty);
             Assert.That(Cache.Loads, Is.EqualTo(1));
@@ -71,6 +74,8 @@ public class StationsPageTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("[data-testid=stations-failed-error]"), Is.Not.Null);
+            Assert.That(cut.Find("[data-testid=stations-failed-retry]").GetAttribute("class"), Does.Contain("secondary"),
+                "Try again is Secondary, as the wireframe and the story page ask.");
             Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(UiEvent.StationsLoadFailed));
         });
 
@@ -109,6 +114,7 @@ public class StationsPageTests : ComponentTestBase
     public async Task Pick_StartsPlaybackSavesTheStationAndReturnsHome()
     {
         var nav = Context.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("/stations"); // Start away from Home, so the return-home navigation is observable.
         var cut = Context.Render<StationsPage>();
         var capital = SampleData.Stations.First(s => s.StationUuid == "uuid-capital");
 

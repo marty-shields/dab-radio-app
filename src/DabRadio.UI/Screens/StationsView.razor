@@ -10,7 +10,7 @@
         }
         else if (Failed)
         {
-            <LoadFailed Message="Couldn't load the station list" OnRetry="OnRetry" TestId="stations-failed" />
+            <LoadFailed Message="Couldn't load the station list" OnRetry="OnRetry" RetryVariant="ButtonVariant.Secondary" TestId="stations-failed" />
         }
         else if (Shown.Count == 0)
         {
