@@ -18,10 +18,10 @@ Reference repos cloned for copying at `/tmp/ref/`: `calorie-tracker-app`, `worko
 - App identity: title **DAB Radio**; ApplicationId `uk.martinshields.dabradio` (+ `.debug`);
   solution `DabRadio.slnx`; projects `DabRadio.App/Core/UI/UI.Stories/UI.Stories.Host`;
   stories prefixed `DAB Radio/`; repo `marty-shields/dab-radio-app` (created + pushed by this plan).
-- Stack pinned: `net11.0`, SDK 11.0.101, MAUI 11.0.20, Shields.UI 2.1.0, BlazingStory
+- Stack pinned: `net11.0`, SDK 11.0.101, MAUI 11.0.20, Shields.UI 2.2.0, BlazingStory
   1.0.0-preview.107, bUnit 2.15.2, NUnit 5.0.0, Reqnroll 3.3.4, Appium 9.1.0, Android API 36
   (`SupportedOSPlatformVersion 36.0`, RIDs `android-arm64;android-x64`), `MauiXamlInflator=SourceGen`,
-  `EnableDefaultCssItems=false`, `packages.lock.json` locked.
+  `EnableDefaultCssItems=false`; no lock files (as the reference apps — Dependabot-regenerated locks broke the Android workload restore, see docs/dev-setup-build.md).
 - Concept: stream DAB stations over the internet via **radio-browser.info** (free, public-domain
   data; descriptive User-Agent e.g. `dabradio/1.0`; identify by `stationuuid`; attribution
   "Station data © radio-browser.info contributors" in Settings). Not real DAB+ hardware.
@@ -72,7 +72,7 @@ Reference repos cloned for copying at `/tmp/ref/`: `calorie-tracker-app`, `worko
   `url`, `url_resolved`, `favicon`, `codec`, `bitrate`, `hls`, `lastcheckok`, `clickcount`;
   `/json/url/{stationuuid}` resolves a stream URL at play time.
 - Reference layouts to copy from: `/tmp/ref/workout-log-app` and `/tmp/ref/calorie-tracker-app`
-  (identical shape): root props/props-lock/config files, `docs/`, `.github/` (9 workflows +
+  (identical shape): root props/props-lock/config files, `docs/`, `.github/` (10 workflows +
   ~50 scripts), `src/` 5 projects, `tests/` 3 projects.
 - Kit facts: components under `src/Shields.UI/Components/*`; `AppScreen` slots Title/Subtitle/
   Actions/Toolbar/OnRefresh/BottomBar/Status; `ListRow(Text, Detail, Aside, Leading, Trailing,
@@ -89,8 +89,8 @@ Each is checked by the requirements review, so make them testable.
 2. Solution contains `src/DabRadio.App`, `src/DabRadio.Core`, `src/DabRadio.UI`,
    `src/DabRadio.UI.Stories`, `src/DabRadio.UI.Stories.Host` and `tests/DabRadio.Core.Tests`,
    `tests/DabRadio.UI.Tests`, `tests/DabRadio.E2E.Tests`; versions pinned in
-   `Directory.Packages.props` (Shields.UI 2.1.0, BlazingStory 1.0.0-preview.107, bUnit 2.15.2,
-   NUnit 5.0.0, Reqnroll 3.3.4, Appium 9.1.0); lock files present.
+   `Directory.Packages.props` (Shields.UI 2.2.0, BlazingStory 1.0.0-preview.107, bUnit 2.15.2,
+   NUnit 5.0.0, Reqnroll 3.3.4, Appium 9.1.0); no lock files (as the reference apps).
 3. Core: `RadioBrowserClient` fetches UK-only stations (`countrycode=GB`, `hidebroken=true`,
    name-ordered) with a descriptive User-Agent and parses records;
    `StationCache` serves from cache inside the 24h TTL, refetches after expiry, and degrades to
@@ -103,10 +103,10 @@ Each is checked by the requirements review, so make them testable.
 6. App launches on the Android emulator (API 36 AVD) to the Home screen; E2E smoke
    (`dotnet test tests/DabRadio.E2E.Tests --filter "Category=smoke"`) passes via
    `.github/scripts/e2e-local.sh`.
-7. Full CI copied with DabRadio renames: all 9 workflows and `.github/scripts/*` including
+7. Full CI copied with DabRadio renames: all 10 workflows and `.github/scripts/*` including
    `check-docs.py`, `check-filler-comments.py`, `check-story-layout.mjs`, `readme-screenshots.mjs`,
    `app-icon.mjs`, emulator/E2E/release/upgrade sharding scripts and their tests;
-   `pr-checks` runs build + format + unit tests; docs checks pass.
+   `dev-pipeline` (invoked by `pr-build`) runs build + format + unit tests; `pr-checks` checks the title, the semver label and vulnerable dependencies; docs checks pass.
 8. GitHub repo `marty-shields/dab-radio-app` created, remote pushed, and the `main-build`
    workflow green on `main`.
 9. Android manifest declares only what the scaffold needs (no media/foreground-service
@@ -119,7 +119,7 @@ Each is checked by the requirements review, so make them testable.
 
 | Req | Seam (type and method, endpoint or screen) | Test (file and name, new or existing) |
 |---|---|---|
-| 1 | `dotnet build` / `dotnet format` CLI | CI `pr-checks` build+format jobs (new, copied workflow) |
+| 1 | `dotnet build` / `dotnet format` CLI | CI `dev-pipeline` build+format jobs (invoked by `pr-build`, copied workflow) |
 | 2 | solution graph (`DabRadio.slnx`, csproj TFM/version props) | `tests/DabRadio.Core.Tests/SolutionLayoutTests.cs` `Projects_target_pinned_frameworks` (new) |
 | 3 | `RadioBrowserClient.SearchAsync`, `StationCache.LoadAsync` | `tests/DabRadio.Core.Tests/RadioBrowserClientTests.cs` `Search_requests_uk_stations_only` + `Search_sets_descriptive_user_agent` (new); `StationCacheTests.cs` `Serves_cache_inside_ttl` / `Refetches_after_ttl` / `Empty_state_when_first_fetch_fails` (new), fixture `Fixtures/stations-search.json` (new) |
 | 4 | Home/Stations/Settings Razor components | `tests/DabRadio.UI.Tests/Screens/HomePageTests.cs`, `StationsPageTests.cs`, `SettingsPageTests.cs` (new) incl. kit design checks from `Shields.UI.Testing` |
