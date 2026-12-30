@@ -6,12 +6,14 @@ namespace DabRadio.E2E.Tests.Steps;
 [Binding]
 public sealed class PlaybackSteps(WebView web)
 {
+    private const string StationRows = "[data-testid^=\"station-\"]";
+
     [When(@"I open Stations and select the first station")]
     public void WhenOpenStationsAndSelectFirst()
     {
         web.Tap("stations");
-        web.Eventually(() => web.Exists("station-row"), Is.True);
-        web.Tap("station-row");
+        web.WaitUntil(() => web.FindAll(StationRows).Count > 0, "no station rows");
+        web.FindAll(StationRows).First().Click();
     }
 
     [When(@"I tap Play")]
