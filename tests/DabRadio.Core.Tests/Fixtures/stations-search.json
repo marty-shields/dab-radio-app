@@ -1,0 +1,65 @@
+[
+    {
+        "stationuuid": "uuid-lbc",
+        "name": "LBC",
+        "url_resolved": "https://stream.example/lbc.mp3",
+        "favicon": null,
+        "codec": "MP3",
+        "bitrate": 64,
+        "hls": 0
+    },
+    {
+        "stationuuid": "uuid-bbc-6",
+        "name": "BBC Radio 6 Music",
+        "url_resolved": "https://stream.example/bbc-6.m3u8",
+        "favicon": "https://static.example/bbc-6.png",
+        "codec": "MP3",
+        "bitrate": 320,
+        "hls": 0
+    },
+    {
+        "stationuuid": "uuid-capital",
+        "name": "Capital FM",
+        "url_resolved": "https://stream.example/capital.m3u8",
+        "favicon": "https://static.example/capital.png",
+        "codec": "MP3",
+        "bitrate": 192,
+        "hls": 1
+    },
+    {
+        "stationuuid": "",
+        "name": "Broken station",
+        "url_resolved": "",
+        "favicon": null,
+        "codec": null,
+        "bitrate": 0,
+        "hls": 0
+    },
+    {
+        "stationuuid": "uuid-kiss",
+        "name": "Kiss",
+        "url_resolved": "https://stream.example/kiss.m3u8",
+        "favicon": null,
+        "codec": "MP3",
+        "bitrate": 128,
+        "hls": 1
+    },
+    {
+        "stationuuid": "uuid-noname",
+        "name": null,
+        "url_resolved": "https://stream.example/nameless.mp3",
+        "favicon": null,
+        "codec": null,
+        "bitrate": 0,
+        "hls": 0
+    },
+    {
+        "stationuuid": "uuid-bbc-4",
+        "name": "BBC Radio 4",
+        "url_resolved": "https://stream.example/bbc-4.mp3",
+        "favicon": null,
+        "codec": "MP3",
+        "bitrate": 96,
+        "hls": 0
+    }
+]

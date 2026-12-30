@@ -1,0 +1,10 @@
+@using DabRadio.UI.Stories
+@using DabRadio.UI.Stories.Samples
+@using static BlazingStory.Types.NavigationTreeOrderBuilder
+
+<BlazingStoryApp Title="DAB Radio"
+                 Assemblies="[typeof(StorySampleServices).Assembly]"
+                 DefaultLayout="typeof(DefaultLayout)"
+                 NavigationTreeOrder="@N[StoryTitles.Prefix, N["Foundations", N["Introduction", "App Icon"],
+                                                              "Screens", N["Home", "Stations", "Settings"]]]">
+</BlazingStoryApp>

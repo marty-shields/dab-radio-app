@@ -1,0 +1,85 @@
+using System.Net;
+using System.Text;
+using DabRadio.Core.Domain;
+using DabRadio.Core.Services;
+
+namespace DabRadio.Core.Tests.Services;
+
+public class RadioBrowserClientTests
+{
+    [Test]
+    public async Task Search_requests_uk_stations_only()
+    {
+        var handler = new StubHandler(Fixture());
+        using var client = new RadioBrowserClient(handler);
+
+        var result = await client.SearchAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(handler.Request!.RequestUri!.Query, Does.Contain("countrycode=GB"));
+            Assert.That(handler.Request!.RequestUri!.Query, Does.Contain("hidebroken=true"));
+            Assert.That(handler.Request!.RequestUri!.Query, Does.Contain("order=name"));
+            Assert.That(result.Loaded(), Is.EqualTo(new[]
+            {
+                new Station("uuid-bbc-4", "BBC Radio 4", "https://stream.example/bbc-4.mp3", null, "MP3", 96, false),
+                new Station("uuid-bbc-6", "BBC Radio 6 Music", "https://stream.example/bbc-6.m3u8", "https://static.example/bbc-6.png", "MP3", 320, false),
+                new Station("uuid-capital", "Capital FM", "https://stream.example/capital.m3u8", "https://static.example/capital.png", "MP3", 192, true),
+                new Station("uuid-kiss", "Kiss", "https://stream.example/kiss.m3u8", null, "MP3", 128, true),
+                new Station("uuid-lbc", "LBC", "https://stream.example/lbc.mp3", null, "MP3", 64, false),
+            }), "rows come back name-ordered, and rows without an identity, a name or a stream are dropped");
+        });
+    }
+
+    [Test]
+    public async Task Search_sets_descriptive_user_agent()
+    {
+        var handler = new StubHandler("[]");
+        using var client = new RadioBrowserClient(handler);
+
+        await client.SearchAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(handler.Request!.Headers.UserAgent.ToString(), Is.EqualTo(RadioBrowserClient.UserAgent));
+            Assert.That(RadioBrowserClient.UserAgent, Does.StartWith("dabradio/"));
+            Assert.That(RadioBrowserClient.UserAgent, Does.Contain("https://github.com/marty-shields/dab-radio-app"));
+        });
+    }
+
+    [Test]
+    public async Task Search_returns_failed_when_the_request_fails()
+    {
+        using var client = new RadioBrowserClient(new StubHandler(null, new HttpRequestException("down")));
+
+        var result = await client.SearchAsync();
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
+    private static string Fixture()
+    {
+        using var stream = typeof(RadioBrowserClientTests).Assembly.GetManifestResourceStream("DabRadio.Core.Tests.Fixtures.stations-search.json")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private sealed class StubHandler(string? body, Exception? error = null) : HttpMessageHandler
+    {
+        public HttpRequestMessage? Request { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Request = request;
+            if (error is not null)
+            {
+                throw error;
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body!, Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+}

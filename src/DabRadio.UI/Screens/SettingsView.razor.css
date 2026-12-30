@@ -1,0 +1,12 @@
+/* Two stacked sections with the kit's spacing between them. */
+.settings {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}

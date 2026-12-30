@@ -1,0 +1,22 @@
+---
+$attribute: CustomPage(StoryTitles.Prefix + "/Screens/Home/Overview")
+---
+
+# Home
+
+The app's opening screen: the last tuned station, or nothing yet. View: `HomeView`; page: `HomePage`.
+
+| Part | Content |
+|---|---|
+| Top bar | Back arrow hidden on Home; title "DAB Radio"; an **IconButton** "Stations" (list icon) and "Settings" (gear icon) at the top right. |
+| Idle | `EmptyState`: "No station yet" and the hint "Pick one from the stations list". |
+| Playing | A `Card` (test id `now-playing`) with the station's artwork (its favicon over a secondary tile), its name and detail line, then the transport: **IconButton**s Previous, Play/Pause and Next, centred. |
+| Paused | The same card with a Play icon; this is also what a cold start restores — the last station, paused, never autostarted. |
+| Buffering | The card with a `Spinner` "Buffering…" where the transport is; taps are ignored. |
+| Previous / Next | Walk the alphabetical station list, wrapping at the ends, and tune to the neighbour paused. |
+
+The transport is a stub: `FakeStationPlayer` changes state and nothing plays yet; the real Media3 player arrives with the playback feature.
+
+States: [Idle](./?path=/story/dab-radio-screens-home--idle) · [Playing](./?path=/story/dab-radio-screens-home--playing) · [Paused](./?path=/story/dab-radio-screens-home--paused) · [Buffering](./?path=/story/dab-radio-screens-home--buffering)
+
+`data-testid`: `stations`, `settings`, `home-idle`, `now-playing`, `station-name`, `station-details`, `home-buffering`, `previous`, `play`, `stop`, `next`.

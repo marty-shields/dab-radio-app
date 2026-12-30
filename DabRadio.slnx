@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DabRadio.App/DabRadio.App.csproj" />
+    <Project Path="src/DabRadio.Core/DabRadio.Core.csproj" />
+    <Project Path="src/DabRadio.UI.Stories.Host/DabRadio.UI.Stories.Host.csproj" />
+    <Project Path="src/DabRadio.UI.Stories/DabRadio.UI.Stories.csproj" />
+    <Project Path="src/DabRadio.UI/DabRadio.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DabRadio.Core.Tests/DabRadio.Core.Tests.csproj" />
+    <Project Path="tests/DabRadio.E2E.Tests/DabRadio.E2E.Tests.csproj" />
+    <Project Path="tests/DabRadio.UI.Tests/DabRadio.UI.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,72 @@
+@page "/stations"
+@using DabRadio.UI.Logging
+@inject IStationCache Cache
+@inject IStationPlayer Player
+@inject ILastStationStore Store
+@inject NavigationManager Nav
+@inject ILogger<StationsPage> Logger
+
+<StationsView Stations="@stations" Search="@search" Loading="@loading" Failed="@failed"
+              OnSearchChanged="@OnSearchChanged" OnRetry="@LoadAsync" OnRefresh="@RefreshAsync"
+              OnBack="@(() => Nav.NavigateTo("/"))" OnPick="@Pick" />
+
+@code {
+    private IReadOnlyList<Station> stations = [];
+    private string search = "";
+    private bool loading = true;
+    private bool failed;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        failed = false;
+        var result = await Cache.LoadAsync();
+        if (result is IReadOnlyList<Station> list)
+        {
+            stations = list;
+        }
+        else
+        {
+            failed = true;
+            Log.LoadFailed(Logger);
+        }
+
+        loading = false;
+    }
+
+    /// <summary>Pull to refresh re-fetches; a failed refresh keeps the shown list, or fails when there is none.
+    /// The refresh runs over interop, which re-renders no component on its own, so the page re-renders itself.</summary>
+    private async Task RefreshAsync()
+    {
+        var result = await Cache.RefreshAsync();
+        if (result is IReadOnlyList<Station> list)
+        {
+            stations = list;
+            failed = false;
+        }
+        else if (stations.Count == 0)
+        {
+            failed = true;
+            Log.LoadFailed(Logger);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnSearchChanged(string value) => search = value;
+
+    private void Pick(Station station)
+    {
+        Player.Play(station);
+        Store.Save(station);
+        Nav.NavigateTo("/");
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage((int)UiEvent.StationsLoadFailed, LogLevel.Warning, "Station list failed to load")]
+        public static partial void LoadFailed(ILogger logger);
+    }
+}

@@ -1,0 +1,35 @@
+@using DabRadio.UI.Screens
+@using DabRadio.UI.Stories
+@using Shields.UI.Theme
+@attribute [Stories(StoryTitles.Prefix + "/Screens/Settings")]
+
+<Stories TComponent="SettingsView" Layout="typeof(PhoneLayout)">
+
+    <Story Name="System">
+        <Template>
+            <SettingsView
+                Theme="@ThemePreference.System"
+                Version="1.0.0"
+                OnThemeChanged="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Light">
+        <Template>
+            <SettingsView
+                Theme="@ThemePreference.Light"
+                Version="1.0.0"
+                OnThemeChanged="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Dark">
+        <Template>
+            <SettingsView
+                Theme="@ThemePreference.Dark"
+                Version="1.0.0"
+                OnThemeChanged="_ => { }" />
+        </Template>
+    </Story>
+
+</Stories>

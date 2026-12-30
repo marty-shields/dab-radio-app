@@ -1,0 +1,57 @@
+@page "/settings"
+@using DabRadio.UI.Logging
+@inject ThemeService Themes
+@inject IAppVersion AppVersion
+@inject NavigationManager Navigation
+@inject ILogger<SettingsPage> Logger
+
+<SettingsView Theme="@theme" OnBack="@GoHome" OnThemeChanged="@SetThemeAsync" Version="@AppVersion.Version" />
+
+@code {
+    /// <summary>The saved theme, or System when it can't be read.</summary>
+    private ThemePreference theme = ThemePreference.System;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            theme = await Themes.GetAsync();
+        }
+        catch (Exception exception)
+        {
+            Log.ThemeLoadFailed(Logger, exception);
+        }
+    }
+
+    /// <summary>Applies and saves the choice. A failed interop call keeps the previous choice selected; a refused save keeps the new one, which applies until the app closes.</summary>
+    private async Task SetThemeAsync(ThemePreference preference)
+    {
+        try
+        {
+            var saved = await Themes.SetAsync(preference);
+            theme = preference;
+            if (!saved)
+            {
+                Log.ThemeNotSaved(Logger);
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.ThemeSaveFailed(Logger, exception);
+        }
+    }
+
+    private void GoHome() => Navigation.NavigateTo("/");
+
+    private static partial class Log
+    {
+        [LoggerMessage((int)UiEvent.ThemeLoadFailed, LogLevel.Warning, "Reading the saved theme failed")]
+        public static partial void ThemeLoadFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage((int)UiEvent.ThemeNotSaved, LogLevel.Warning, "Storage refused the saved theme; it applies until the app closes")]
+        public static partial void ThemeNotSaved(ILogger logger);
+
+        [LoggerMessage((int)UiEvent.ThemeSaveFailed, LogLevel.Warning, "Saving the theme failed")]
+        public static partial void ThemeSaveFailed(ILogger logger, Exception exception);
+    }
+}

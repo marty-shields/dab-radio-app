@@ -1,0 +1,77 @@
+@using DabRadio.Core.Domain
+@using DabRadio.Core.Services
+@using DabRadio.UI.Screens
+@using DabRadio.UI.Stories
+@attribute [Stories(StoryTitles.Prefix + "/Screens/Stations")]
+
+<Stories TComponent="StationsView" Layout="typeof(PhoneLayout)">
+
+    <Story Name="Alphabetical">
+        <Template>
+            <StationsView
+                Stations="@SampleData.Stations"
+                Search="@string.Empty"
+                OnSearchChanged="_ => { }"
+                OnPick="_ => { }"
+                OnRetry="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Searching">
+        <Template>
+            <StationsView
+                Stations="@SampleData.Stations"
+                Search="ra"
+                OnSearchChanged="_ => { }"
+                OnPick="_ => { }"
+                OnRetry="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="No matches">
+        <Template>
+            <StationsView
+                Stations="@SampleData.Stations"
+                Search="zzz"
+                OnSearchChanged="_ => { }"
+                OnPick="_ => { }"
+                OnRetry="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Loading">
+        <Template>
+            <StationsView
+                Loading="true"
+                OnSearchChanged="_ => { }"
+                OnPick="_ => { }"
+                OnRetry="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Load failed">
+        <Template>
+            <StationsView
+                Failed="true"
+                OnSearchChanged="_ => { }"
+                OnPick="_ => { }"
+                OnRetry="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Empty">
+        <Template>
+            <StationsView
+                Stations="@NoStations"
+                Search="@string.Empty"
+                OnSearchChanged="_ => { }"
+                OnPick="_ => { }"
+                OnRetry="_ => { }" />
+        </Template>
+    </Story>
+
+</Stories>
+
+@code {
+    private static readonly IReadOnlyList<Station> NoStations = Array.Empty<Station>();
+}
