@@ -175,13 +175,14 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                 {
                     resolved = await client.ResolveStreamAsync(station, token);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                     return;
                 }
                 catch (Exception e)
                 {
-                    // A timeout or socket failure must reach the retry path, not kill playback silently.
+                    // A timeout or socket failure must reach the retry path, not kill playback silently;
+                    // HttpClient's timeout arrives as a TaskCanceledException, not a cancelled token.
                     resolved = new ReadFailed(e.Message);
                 }
 
