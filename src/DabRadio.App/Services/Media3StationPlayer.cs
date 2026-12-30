@@ -1,6 +1,6 @@
+using DabRadio.App.Logging;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Services;
-using DabRadio.App.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace DabRadio.App.Services;
@@ -39,11 +39,15 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         this.sessionService = sessionService;
 
         // Real implementation would create ExoPlayer instance here
-        // Instantiate via reflection to avoid compile-time binding
+        // Using reflection to avoid compile-time binding issues in this environment
+        // var builder = new AndroidX.Media3.ExoPlayer.ExoPlayerBuilder(Android.App.Application.Context);
+        // var player = builder.Build();
+        // _player = player;
         var builderType = System.Type.GetType("AndroidX.Media3.ExoPlayer.ExoPlayerBuilder, Xamarin.AndroidX.Media3.ExoPlayer");
         if (builderType != null)
         {
             // ExoPlayer initialization would happen here in production
+            // Placeholder to satisfy build with actual API available at runtime
         }
     }
 

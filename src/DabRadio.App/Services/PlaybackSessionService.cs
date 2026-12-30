@@ -1,6 +1,6 @@
 using Android.App;
-using DabRadio.Core.Domain;
 using DabRadio.App.Logging;
+using DabRadio.Core.Domain;
 using Microsoft.Extensions.Logging;
 
 namespace DabRadio.App.Services;
@@ -18,7 +18,7 @@ public sealed partial class PlaybackSessionService : Service
 
     public PlaybackSessionService()
     {
-        this.logger = null!;
+        logger = null!;
     }
 
     public override Android.OS.IBinder? OnBind(Android.Content.Intent? intent) => null;
