@@ -1,110 +1,102 @@
-using DabRadio.Core.Domain;
 using DabRadio.Core.Services;
 
 namespace DabRadio.Core.Tests;
 
+[TestFixture]
 public class PlaybackStateTests
 {
-    private static readonly Station StationA = new("uuid-a", "A", "https://a", null, null, null, false);
-
-    private sealed class SimpleFake : IStationPlayer
-    {
-        public Station? Current { get; private set; }
-        public PlayerState State { get; private set; } = PlayerState.Stopped;
-        public string? ErrorReason { get; private set; }
-        public event Action? StateChanged;
-
-        public void Play(Station station)
-        {
-            Current = station;
-            ErrorReason = null;
-            State = PlayerState.Playing;
-            StateChanged?.Invoke();
-        }
-
-        public void Stop()
-        {
-            State = PlayerState.Stopped;
-            StateChanged?.Invoke();
-        }
-
-        public void Show(Station station)
-        {
-            Current = station;
-            ErrorReason = null;
-            State = PlayerState.Stopped;
-            StateChanged?.Invoke();
-        }
-
-        public void SetState(PlayerState state, string? error = null)
-        {
-            State = state;
-            ErrorReason = error;
-            StateChanged?.Invoke();
-        }
-    }
-
     [Test]
-    public void FakeStationPlayer_RaisesStateChanged_OnPlay()
+    public void Begin_play_shows_buffering_and_raises_state_changed()
     {
-        var player = new SimpleFake();
-        var raised = false;
-        player.StateChanged += () => raised = true;
+        var machine = new PlaybackStateMachine();
+        var raised = 0;
+        machine.StateChanged += () => raised++;
 
-        player.Play(StationA);
+        machine.BeginPlay();
 
         Assert.Multiple(() =>
         {
-            Assert.That(player.Current, Is.EqualTo(StationA));
-            Assert.That(player.State, Is.EqualTo(PlayerState.Playing));
-            Assert.That(raised, Is.True);
+            Assert.That(machine.State, Is.EqualTo(PlayerState.Buffering));
+            Assert.That(machine.ErrorReason, Is.Null);
+            Assert.That(raised, Is.EqualTo(1));
         });
     }
 
     [Test]
-    public void FakeStationPlayer_RaisesStateChanged_OnStop()
+    public void Failures_retry_every_five_seconds_then_fail_with_the_reason()
     {
-        var player = new SimpleFake();
-        player.Play(StationA);
-        var raised = false;
-        player.StateChanged += () => raised = true;
+        var machine = new PlaybackStateMachine();
 
-        player.Stop();
+        for (var attempt = 1; attempt <= 11; attempt++)
+        {
+            Assert.That(machine.OnFailure($"boom {attempt}"), Is.EqualTo(PlaybackStateMachine.RetryInterval), $"attempt {attempt}");
+        }
 
+        Assert.That(machine.OnFailure("boom 12"), Is.Null);
         Assert.Multiple(() =>
         {
-            Assert.That(player.State, Is.EqualTo(PlayerState.Stopped));
-            Assert.That(player.Current, Is.EqualTo(StationA));
-            Assert.That(raised, Is.True);
+            Assert.That(machine.State, Is.EqualTo(PlayerState.Failed));
+            Assert.That(machine.ErrorReason, Is.EqualTo("boom 12"));
         });
     }
 
     [Test]
-    public void FakeStationPlayer_RaisesStateChanged_OnShow()
+    public void A_new_play_resets_the_retry_window_and_the_error()
     {
-        var player = new SimpleFake();
-        var raised = false;
-        player.StateChanged += () => raised = true;
+        var machine = new PlaybackStateMachine();
+        machine.OnFailure("one");
+        machine.OnFailure("two");
 
-        player.Show(StationA);
+        machine.BeginPlay();
 
         Assert.Multiple(() =>
         {
-            Assert.That(player.Current, Is.EqualTo(StationA));
-            Assert.That(player.State, Is.EqualTo(PlayerState.Stopped));
-            Assert.That(raised, Is.True);
+            Assert.That(machine.State, Is.EqualTo(PlayerState.Buffering));
+            Assert.That(machine.ErrorReason, Is.Null);
+        });
+
+        for (var attempt = 1; attempt <= 11; attempt++)
+        {
+            Assert.That(machine.OnFailure($"x{attempt}"), Is.EqualTo(PlaybackStateMachine.RetryInterval));
+        }
+
+        Assert.That(machine.OnFailure("x12"), Is.Null);
+        Assert.That(machine.State, Is.EqualTo(PlayerState.Failed));
+    }
+
+    [Test]
+    public void Reset_shows_stopped_and_clears_the_error()
+    {
+        var machine = new PlaybackStateMachine();
+        machine.BeginPlay();
+        machine.OnFailure("boom");
+
+        machine.Reset();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(machine.State, Is.EqualTo(PlayerState.Stopped));
+            Assert.That(machine.ErrorReason, Is.Null);
         });
     }
 
     [Test]
-    public void FakeStationPlayer_ErrorReason_Cleared_OnPlay()
+    public void Player_reports_drive_state_and_raise_only_on_change()
     {
-        var player = new SimpleFake();
-        player.SetState(PlayerState.Failed, "boom");
+        var machine = new PlaybackStateMachine();
+        var raised = 0;
+        machine.StateChanged += () => raised++;
 
-        player.Play(StationA);
+        machine.BeginPlay();
+        machine.OnBuffering();
+        machine.OnPlaying();
+        machine.OnPlaying();
+        machine.OnStopped();
 
-        Assert.That(player.ErrorReason, Is.Null);
-        Assert.That(player.State, Is.EqualTo(PlayerState.Playing));
+        Assert.Multiple(() =>
+        {
+            Assert.That(machine.State, Is.EqualTo(PlayerState.Stopped));
+            Assert.That(raised, Is.EqualTo(3));
+        });
     }
 }

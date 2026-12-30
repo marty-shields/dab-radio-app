@@ -1,146 +1,315 @@
+using Android.Content;
+using Android.Media;
+using AndroidX.Media3.Common;
+using AndroidX.Media3.ExoPlayer;
 using DabRadio.App.Logging;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Services;
 using Microsoft.Extensions.Logging;
+using MediaMetadata = AndroidX.Media3.Common.MediaMetadata;
 
 namespace DabRadio.App.Services;
 
+/// <summary>
+/// <see cref="IStationPlayer"/> on Media3 ExoPlayer: resolves the stream URL per play, plays it with audio
+/// focus, and retries resolve or playback failures every five seconds for up to a minute before showing the
+/// error on the tuned station.
+/// </summary>
 public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 {
     private readonly IRadioBrowserClient client;
     private readonly ILogger<Media3StationPlayer> logger;
-    private readonly TimeProvider clock;
-    private readonly PlaybackSessionService sessionService;
+    private readonly PlaybackStateMachine machine;
     private readonly object sync = new();
 
-    private Station? current;
-    private PlayerState state = PlayerState.Stopped;
-    private string? errorReason;
-    private string? resolvedUrl;
+    // Media3's Player.STATE_* values, the ones ExoPlayer reports through OnPlayerStateChanged.
+    private const int StateBuffering = 1;
+    private const int StateReady = 2;
+
+    private IExoPlayer? player;
+    private PlaybackListener? listener;
+    private AudioManager? audio;
+    private AudioFocusRequestClass? focusRequest;
+    private FocusListener? focusListener;
     private CancellationTokenSource? retryCts;
     private bool notificationRequested;
-    private DateTimeOffset lastStateChange;
 
-    public Station? Current => current;
-    public PlayerState State => state;
-    public string? ErrorReason => errorReason;
-
-    public event Action? StateChanged;
-
-    public Media3StationPlayer(
-        IRadioBrowserClient client,
-        ILogger<Media3StationPlayer> logger,
-        TimeProvider clock,
-        PlaybackSessionService sessionService)
+    public Media3StationPlayer(IRadioBrowserClient client, ILogger<Media3StationPlayer> logger)
     {
         this.client = client;
         this.logger = logger;
-        this.clock = clock;
-        this.sessionService = sessionService;
+        machine = new PlaybackStateMachine();
+        machine.StateChanged += OnMachineStateChanged;
+    }
 
-        // Real implementation would create ExoPlayer instance here
-        // Using reflection to avoid compile-time binding issues in this environment
-        // var builder = new AndroidX.Media3.ExoPlayer.ExoPlayerBuilder(Android.App.Application.Context);
-        // var player = builder.Build();
-        // _player = player;
-        var builderType = System.Type.GetType("AndroidX.Media3.ExoPlayer.ExoPlayerBuilder, Xamarin.AndroidX.Media3.ExoPlayer");
-        if (builderType != null)
-        {
-            // ExoPlayer initialization would happen here in production
-            // Placeholder to satisfy build with actual API available at runtime
-        }
+    public Station? Current { get; private set; }
+
+    public PlayerState State => machine.State;
+
+    public string? ErrorReason => machine.ErrorReason;
+
+    public event Action? StateChanged;
+
+    /// <summary>The live player the media session wraps, or null before the first play.</summary>
+    internal IExoPlayer? NativePlayer
+    {
+        get { lock (sync) { return player; } }
     }
 
     public void Play(Station station)
     {
-        lock (sync)
-        {
-            Log.LogPlayRequested(logger);
-            ResetRetry();
-            current = station;
-            errorReason = null;
-            SetState(PlayerState.Buffering);
-            _ = ResolveAndPrepareAsync(station);
-        }
+        Log.LogPlayRequested(logger);
+        Current = station;
+        RequestPostNotificationsOnce();
+        machine.BeginPlay();
+        var cts = NewRetryCts();
+        _ = PlayAsync(station, cts.Token);
     }
 
     public void Stop()
     {
-        lock (sync)
-        {
-            ResetRetry();
-            if (state == PlayerState.Stopped)
-            {
-                return;
-            }
-            SetState(PlayerState.Stopped);
-            sessionService.Stop();
-            // player.stop()
-        }
+        CancelRetry();
+        lock (sync) { player?.Stop(); }
+        AbandonAudioFocus();
+        machine.Reset();
+        StopService();
     }
 
     public void Show(Station station)
     {
+        CancelRetry();
+        lock (sync) { player?.Stop(); }
+        machine.Reset();
+        Current = station;
+    }
+
+    public void Dispose()
+    {
+        CancelRetry();
         lock (sync)
         {
-            ResetRetry();
-            current = station;
-            errorReason = null;
-            SetState(PlayerState.Stopped);
+            var player = this.player;
+            this.player = null;
+            if (player is not null)
+            {
+                if (listener is not null)
+                {
+                    player.RemoveListener(listener);
+                    listener = null;
+                }
+
+                player.Release();
+            }
+        }
+
+        AbandonAudioFocus();
+        machine.StateChanged -= OnMachineStateChanged;
+    }
+
+    internal void OnPlaybackStateChanged(bool playWhenReady, int playbackState)
+    {
+        if (playbackState == StateBuffering)
+        {
+            machine.OnBuffering();
+        }
+        else if (playbackState == StateReady && playWhenReady)
+        {
+            machine.OnPlaying();
+            Log.LogPlaybackStarted(logger, Current?.StationUuid ?? string.Empty);
+        }
+        else if (playbackState == StateReady && !playWhenReady)
+        {
+            machine.OnStopped();
         }
     }
 
-    private async Task ResolveAndPrepareAsync(Station station)
+    internal void OnPlaybackError(PlaybackException? error)
     {
-        var attempt = 0;
-        const int maxAttempts = 12; // 5s *12 = 60s
-        var cts = retryCts;
+        var reason = error?.Message ?? "Unknown error";
+        var delay = machine.OnFailure(reason);
+        Log.LogPlaybackFailed(logger, Current?.StationUuid ?? string.Empty, reason);
+        if (delay is not TimeSpan retryDelay || Current is not Station station)
+        {
+            return;
+        }
+
+        CancellationToken token;
+        lock (sync) { token = retryCts?.Token ?? CancellationToken.None; }
+        _ = RetryAsync(station, retryDelay, token);
+    }
+
+    internal void OnAudioFocusChange(AudioFocus focusChange)
+    {
+        if (focusChange == AudioFocus.Gain)
+        {
+            return;
+        }
+
+        lock (sync) { player?.Pause(); }
+        if (focusChange == AudioFocus.Loss)
+        {
+            AbandonAudioFocus();
+        }
+    }
+
+    private async Task PlayAsync(Station station, CancellationToken token)
+    {
         while (true)
         {
-            cts?.Token.ThrowIfCancellationRequested();
-            var result = await client.ResolveStreamAsync(station, cts?.Token ?? CancellationToken.None);
-            if (result is string url)
+            ReadResult<string> resolved;
+            var player = EnsurePlayer();
+            if (player is not null)
             {
-                resolvedUrl = url;
-                // prepare player with resolvedUrl
-                SetState(PlayerState.Playing);
-                Log.LogPlaybackStarted(logger, station.StationUuid);
-                sessionService.Start(station);
-                RequestPostNotificationsIfNeeded();
-                return;
+                resolved = await client.ResolveStreamAsync(station, token);
+                if (resolved is string url)
+                {
+                    StartPlayback(player, station, url);
+                    return;
+                }
+
+                resolved = new ReadFailed("Stream resolution failed");
             }
             else
             {
-                attempt++;
-                if (attempt >= maxAttempts)
-                {
-                    SetFailed("Stream resolution failed");
-                    Log.LogPlaybackFailed(logger, station.StationUuid, errorReason ?? "unknown");
-                    return;
-                }
-                // wait 5s
-                try
-                {
-                    await Task.Delay(5000, cts?.Token ?? CancellationToken.None);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
+                resolved = new ReadFailed("Player unavailable");
+            }
+
+            var reason = resolved is ReadFailed failed ? failed.Reason ?? "Unknown error" : "Unknown error";
+            var delay = machine.OnFailure(reason);
+            Log.LogPlaybackFailed(logger, station.StationUuid, reason);
+            if (delay is not TimeSpan retryDelay)
+            {
+                return;
+            }
+
+            try
+            {
+                await Task.Delay(retryDelay, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
             }
         }
     }
 
-    private void RequestPostNotificationsIfNeeded()
+    private async Task RetryAsync(Station station, TimeSpan delay, CancellationToken token)
     {
-        if (!notificationRequested)
+        try
         {
-            notificationRequested = true;
-            _ = RequestPostNotificationsAsync();
+            await Task.Delay(delay, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await PlayAsync(station, token);
+    }
+
+    private IExoPlayer? EnsurePlayer()
+    {
+        lock (sync)
+        {
+            if (player is not null)
+            {
+                return player;
+            }
+
+            var builder = new ExoPlayerBuilder(global::Android.App.Application.Context);
+            var built = builder.Build();
+            builder.Dispose();
+            if (built is null)
+            {
+                return null;
+            }
+
+            listener = new PlaybackListener(this);
+            built.AddListener(listener);
+            player = built;
+            return built;
         }
     }
 
-    private async Task RequestPostNotificationsAsync()
+    private void StartPlayback(IExoPlayer player, Station station, string url)
+    {
+        using var metadataBuilder = new MediaMetadata.Builder();
+        metadataBuilder.SetTitle(station.Name);
+        using var itemBuilder = new MediaItem.Builder();
+        _ = itemBuilder.SetUri(global::Android.Net.Uri.Parse(url));
+        _ = itemBuilder.SetMediaMetadata(metadataBuilder.Build());
+        using var item = itemBuilder.Build();
+        if (item is null)
+        {
+            return;
+        }
+
+        player.SetMediaItem(item);
+        player.Prepare();
+        player.PlayWhenReady = true;
+        RequestAudioFocus();
+        StartService();
+    }
+
+    private void RequestAudioFocus()
+    {
+        audio ??= (AudioManager?)global::Android.App.Application.Context.GetSystemService(Context.AudioService);
+        if (audio is null || focusRequest is not null)
+        {
+            return;
+        }
+
+        focusListener ??= new FocusListener(this);
+        var builder = new AudioFocusRequestClass.Builder(AudioFocus.Gain).SetOnAudioFocusChangeListener(focusListener);
+        var request = builder.Build();
+        if (request is null)
+        {
+            return;
+        }
+
+        focusRequest = request;
+        audio.RequestAudioFocus(request);
+    }
+
+    private void AbandonAudioFocus()
+    {
+        if (audio is not null && focusRequest is not null)
+        {
+            audio.AbandonAudioFocusRequest(focusRequest);
+            focusRequest = null;
+        }
+    }
+
+    private void StartService()
+    {
+        var context = global::Android.App.Application.Context;
+        context.StartForegroundService(new Intent(context, typeof(PlaybackSessionService)));
+        Log.LogServiceStarted(logger);
+    }
+
+    private void StopService()
+    {
+        var context = global::Android.App.Application.Context;
+        context.StopService(new Intent(context, typeof(PlaybackSessionService)));
+    }
+
+    private void RequestPostNotificationsOnce()
+    {
+        if (notificationRequested)
+        {
+            return;
+        }
+
+        notificationRequested = true;
+        _ = RequestPostNotificationsAsync();
+    }
+
+    private static async Task RequestPostNotificationsAsync()
     {
         var status = await Microsoft.Maui.ApplicationModel.Permissions.CheckStatusAsync<Microsoft.Maui.ApplicationModel.Permissions.PostNotifications>();
         if (status != Microsoft.Maui.ApplicationModel.PermissionStatus.Granted)
@@ -149,36 +318,36 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
     }
 
-    private void ResetRetry()
+    private CancellationTokenSource NewRetryCts()
     {
-        retryCts?.Cancel();
-        retryCts?.Dispose();
-        retryCts = new CancellationTokenSource();
-        errorReason = null;
-    }
-
-    private void SetState(PlayerState newState)
-    {
-        if (state == newState && errorReason == null)
+        lock (sync)
         {
-            return;
+            retryCts?.Cancel();
+            retryCts?.Dispose();
+            retryCts = new CancellationTokenSource();
+            return retryCts;
         }
-        state = newState;
-        lastStateChange = clock.GetUtcNow();
-        StateChanged?.Invoke();
     }
 
-    private void SetFailed(string reason)
+    private void CancelRetry()
     {
-        errorReason = reason;
-        state = PlayerState.Failed;
-        StateChanged?.Invoke();
+        lock (sync)
+        {
+            retryCts?.Cancel();
+            retryCts?.Dispose();
+            retryCts = null;
+        }
     }
 
-    public void Dispose()
+    private void OnMachineStateChanged() => StateChanged?.Invoke();
+
+    private sealed class FocusListener : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
     {
-        retryCts?.Cancel();
-        retryCts?.Dispose();
+        private readonly Media3StationPlayer owner;
+
+        public FocusListener(Media3StationPlayer owner) => this.owner = owner;
+
+        public void OnAudioFocusChange(AudioFocus focusChange) => owner.OnAudioFocusChange(focusChange);
     }
 
     private static partial class Log

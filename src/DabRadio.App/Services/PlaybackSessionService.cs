@@ -1,45 +1,64 @@
 using Android.App;
-using DabRadio.App.Logging;
-using DabRadio.Core.Domain;
-using Microsoft.Extensions.Logging;
+using Android.Content;
+using Android.Content.PM;
+using AndroidX.Media3.Session;
 
 namespace DabRadio.App.Services;
 
-[Service(Exported = false)]
-public sealed partial class PlaybackSessionService : Service
+/// <summary>
+/// Foreground service holding the <see cref="MediaSession"/>: Media3's notification manager renders the
+/// media notification from the session (station title, play/pause) and promotes this service to the
+/// foreground while the player is playing.
+/// </summary>
+[Service(Exported = false, ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
+public sealed class PlaybackSessionService : MediaSessionService
 {
-    private readonly ILogger<PlaybackSessionService> logger;
-    private bool started;
+    private MediaSession? session;
+    private bool destroyed;
 
-    public PlaybackSessionService(ILogger<PlaybackSessionService> logger)
+    public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
-        this.logger = logger;
+        EnsureSession();
+        return base.OnStartCommand(intent, flags, startId);
     }
 
-    public PlaybackSessionService()
-    {
-        logger = null!;
-    }
+    // The binding declares this parameter unnamed, so CA1725 wants the generated p0 name.
+    public override MediaSession? OnGetSession(MediaSession.ControllerInfo? p0) => session;
 
-    public override Android.OS.IBinder? OnBind(Android.Content.Intent? intent) => null;
-
-    public void Start(Station station)
+    public override void OnDestroy()
     {
-        if (!started)
+        destroyed = true;
+        var session = this.session;
+        this.session = null;
+        if (session is not null)
         {
-            Log.LogServiceStarted(logger);
-            started = true;
+            RemoveSession(session);
+            session.Release();
         }
+
+        base.OnDestroy();
     }
 
-    public void Stop()
+    private void EnsureSession()
     {
-        started = false;
-    }
+        if (session is not null || destroyed)
+        {
+            return;
+        }
 
-    private static partial class Log
-    {
-        [LoggerMessage((int)AppEvent.ServiceStarted, LogLevel.Information, "Media session service started")]
-        public static partial void LogServiceStarted(ILogger logger);
+        var native = IPlatformApplication.Current?.Services?.GetService<Media3StationPlayer>()?.NativePlayer;
+        if (native is null)
+        {
+            return;
+        }
+
+        var built = new MediaSession.Builder(this, native).Build();
+        if (built is null)
+        {
+            return;
+        }
+
+        session = built;
+        AddSession(built);
     }
 }
