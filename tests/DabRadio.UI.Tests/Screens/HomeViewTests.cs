@@ -29,6 +29,27 @@ public class HomeViewTests : ComponentTestBase
     }
 
     [Test]
+    public void Playing_WithArtwork_ShowsTheImage()
+    {
+        var station = SampleData.Stations[1]; // BBC Radio 6 Music, the sample with artwork.
+        var cut = Context.Render<HomeView>(p => p
+            .Add(x => x.Station, station)
+            .Add(x => x.State, PlayerState.Playing));
+
+        Assert.That(cut.Markup, Does.Contain(station.Favicon));
+    }
+
+    [Test]
+    public void Playing_WithoutArtwork_ShowsTheRadioIcon()
+    {
+        var cut = Context.Render<HomeView>(p => p
+            .Add(x => x.Station, Station)
+            .Add(x => x.State, PlayerState.Playing));
+
+        Assert.That(cut.Markup, Does.Not.Contain("<img"));
+    }
+
+    [Test]
     public async Task Retry_RaisesOnPlay()
     {
         Station? played = null;
