@@ -29,6 +29,12 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     // A live stream buffers for seconds, not minutes; silence this long means the stream stalled and ExoPlayer will not say so.
     private const int BufferingWatchdogSeconds = 30;
 
+    // Media3 throws IllegalStateException when a Player is touched off the thread it was built on, and the
+    // progress tracker ticks on its own thread, so the main looper refreshes a cache of the position and
+    // duration while the player lives; Position and Duration read the cache from any thread and Seek posts
+    // the seek to the looper.
+    private const long PositionCacheIntervalMs = 500;
+
     private IExoPlayer? player;
     private PlaybackListener? listener;
     private AudioManager? audio;
@@ -37,6 +43,10 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private CancellationTokenSource? retryCts;
     private CancellationTokenSource? watchdogCts;
     private bool notificationRequested;
+    private Android.OS.Handler? positionHandler;
+    private PositionCacheRunnable? positionRunnable;
+    private long cachedPositionMs;
+    private long cachedDurationMs;
 
     public Media3StationPlayer(IRadioBrowserClient client, ILogger<Media3StationPlayer> logger)
     {
@@ -62,26 +72,29 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         get { lock (sync) { return player; } }
     }
 
-    // Media3's Player calls the playback position "CurrentPosition"; it counts from the start of the media item.
-    // Read under the same lock Seek and Dispose take, so a released or reconfigured player can't race the read.
-    public TimeSpan Position
-    {
-        get { lock (sync) { return TimeSpan.FromMilliseconds(player?.CurrentPosition ?? 0); } }
-    }
+    // The cache lags the player by at most one refresh interval (PositionCacheIntervalMs); it is 0 before an
+    // episode loads, as the interface promises.
+    public TimeSpan Position => TimeSpan.FromMilliseconds(Volatile.Read(ref cachedPositionMs));
 
     /// <summary>ExoPlayer reports <c>C.TIME_UNSET</c>, a negative value, when the duration is unknown (a live stream or before prepare).</summary>
     public TimeSpan? Duration
     {
         get
         {
-            var duration = NativePlayer?.Duration ?? 0;
+            var duration = Volatile.Read(ref cachedDurationMs);
             return duration > 0 ? TimeSpan.FromMilliseconds(duration) : null;
         }
     }
 
     public void Seek(TimeSpan position)
     {
-        lock (sync) { player?.SeekTo((long)position.TotalMilliseconds); }
+        var handler = positionHandler;
+        if (handler is null)
+        {
+            return;
+        }
+
+        _ = handler.Post(new SeekRunnable(this, (long)position.TotalMilliseconds));
     }
 
     public void Play(Station station)
@@ -140,6 +153,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     {
         CancelRetry();
         CancelBufferingWatchdog();
+        StopPositionCache();
         lock (sync)
         {
             var player = this.player;
@@ -386,6 +400,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
             listener = new PlaybackListener(this);
             built.AddListener(listener);
             player = built;
+            StartPositionCache();
             return built;
         }
     }
@@ -538,6 +553,52 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         cts?.Dispose();
     }
 
+    private void StartPositionCache()
+    {
+        var handler = new Android.OS.Handler(Android.OS.Looper.MainLooper!);
+        positionRunnable = new PositionCacheRunnable(this);
+        positionHandler = handler;
+        handler.Post(positionRunnable);
+    }
+
+    private void StopPositionCache()
+    {
+        var handler = positionHandler;
+        positionHandler = null;
+        positionRunnable = null;
+        handler?.RemoveCallbacksAndMessages(null);
+    }
+
+    // Runs on the main looper, the player's thread, so the reads are legal; a tick that finds the player
+    // gone (disposed) stops the loop instead of rescheduling.
+    private void OnPositionCacheTick()
+    {
+        var handler = positionHandler;
+        var runnable = positionRunnable;
+        if (handler is null || runnable is null)
+        {
+            return;
+        }
+
+        lock (sync)
+        {
+            if (player is null)
+            {
+                return;
+            }
+
+            Volatile.Write(ref cachedPositionMs, player.CurrentPosition);
+            Volatile.Write(ref cachedDurationMs, player.Duration);
+        }
+
+        handler.PostDelayed(runnable, PositionCacheIntervalMs);
+    }
+
+    private void OnSeek(long positionMs)
+    {
+        lock (sync) { player?.SeekTo(positionMs); }
+    }
+
     private void OnMachineStateChanged() => StateChanged?.Invoke();
 
     private sealed class FocusListener : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
@@ -547,6 +608,29 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         public FocusListener(Media3StationPlayer owner) => this.owner = owner;
 
         public void OnAudioFocusChange(AudioFocus focusChange) => owner.OnAudioFocusChange(focusChange);
+    }
+
+    private sealed class PositionCacheRunnable : Java.Lang.Object, Java.Lang.IRunnable
+    {
+        private readonly Media3StationPlayer owner;
+
+        public PositionCacheRunnable(Media3StationPlayer owner) => this.owner = owner;
+
+        public void Run() => owner.OnPositionCacheTick();
+    }
+
+    private sealed class SeekRunnable : Java.Lang.Object, Java.Lang.IRunnable
+    {
+        private readonly Media3StationPlayer owner;
+        private readonly long positionMs;
+
+        public SeekRunnable(Media3StationPlayer owner, long positionMs)
+        {
+            this.owner = owner;
+            this.positionMs = positionMs;
+        }
+
+        public void Run() => owner.OnSeek(positionMs);
     }
 
     private static partial class Log
