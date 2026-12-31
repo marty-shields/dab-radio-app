@@ -50,3 +50,8 @@
     gap: var(--space-6);
     margin-top: var(--space-2);
 }
+
+/* The wireframe puts --space-6 above the favourites block, below the card. */
+.section {
+    margin-top: var(--space-6);
+}

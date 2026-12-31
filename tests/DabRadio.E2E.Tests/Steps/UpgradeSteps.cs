@@ -36,7 +36,7 @@ public sealed class UpgradeSteps(WebView web, Native native)
     [Then(@"the stations list shows rows")]
     public void StationsListShowsRows()
     {
-        web.Tap("stations");
+        web.Tap("add-button");
         web.WaitUntil(() => web.FindAll(StationRows).Count > 0, "no station rows");
     }
 }

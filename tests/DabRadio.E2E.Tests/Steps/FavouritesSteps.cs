@@ -31,7 +31,7 @@ public sealed class FavouritesSteps(WebView web)
     [When(@"I open Stations")]
     public void WhenOpenStations()
     {
-        web.Tap("stations");
+        web.Tap("add-button");
         web.WaitUntil(() => web.FindAll(StationRows).Count > 0, "no station rows");
     }
 

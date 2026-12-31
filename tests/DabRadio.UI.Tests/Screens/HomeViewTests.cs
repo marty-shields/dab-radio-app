@@ -112,6 +112,67 @@ public class HomeViewTests : ComponentTestBase
     }
 
     [Test]
+    public void Nav_ShowsRadioCurrentPodcastsAndRaisedSearchButton()
+    {
+        var cut = Context.Render<HomeView>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=bottom-nav]"), Is.Not.Null);
+            Assert.That(cut.Find("[data-testid=nav-radio]").GetAttribute("aria-current"), Is.EqualTo("page"));
+            Assert.That(cut.Find("[data-testid=nav-radio]").TextContent, Does.Contain("Radio"));
+            Assert.That(cut.Find("[data-testid=nav-podcasts]").GetAttribute("aria-current"), Is.Null);
+            Assert.That(cut.Find("[data-testid=nav-podcasts]").TextContent, Does.Contain("Podcasts"));
+            Assert.That(cut.Find("[data-testid=add-button]").TextContent, Does.Contain("Search"));
+        });
+    }
+
+    [Test]
+    public void TopBar_HasSettingsOnly()
+    {
+        var cut = Context.Render<HomeView>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=settings]"), Is.Not.Null);
+            Assert.That(cut.FindAll("header button"), Has.Count.EqualTo(1), "the top bar holds Settings only; Stations moved to the bar's raised button");
+        });
+    }
+
+    [Test]
+    public void Favourites_ListUnderCard_HidesWhenEmpty()
+    {
+        var cut = Context.Render<HomeView>(p => p
+            .Add(x => x.Station, Station)
+            .Add(x => x.State, PlayerState.Playing));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Markup, Does.Not.Contain("Favourites"));
+            Assert.That(cut.FindAll("[data-testid^=station-uuid-]"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Favourites_ListUnderCard_ShowsSavedAlphabetical()
+    {
+        var capital = SampleData.Stations.First(s => s.StationUuid == "uuid-capital");
+        var bbc6 = SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6");
+        // Saved in save order, not alphabetical; the list under the card sorts by name.
+        var cut = Context.Render<HomeView>(p => p
+            .Add(x => x.Station, Station)
+            .Add(x => x.State, PlayerState.Playing)
+            .Add(x => x.Favourites, [capital, bbc6]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll(".section .header span.title").Single().TextContent, Is.EqualTo("Favourites"));
+            Assert.That(cut.FindAll(".section span.text").Select(row => row.TextContent),
+                Is.EqualTo(new[] { "BBC Radio 6 Music", "Capital FM" }), "the saved rows sort by name, not by save order");
+        });
+    }
+
+    [Test]
     public void Idle_ShowsNoStar()
     {
         var cut = Context.Render<HomeView>(p => p.Add(x => x.State, PlayerState.Stopped));
