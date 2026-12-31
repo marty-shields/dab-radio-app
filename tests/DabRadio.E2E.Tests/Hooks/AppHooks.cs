@@ -33,6 +33,14 @@ public sealed class AppHooks(ScenarioContext scenario, Native native)
         }
 
         app.ExecuteScript("mobile: clearApp", new Dictionary<string, object> { ["appId"] = AppiumSetup.App.Package });
+
+        // pm clear takes runtime permissions back with the app's data, so the grant follows it: without
+        // POST_NOTIFICATIONS the app's first playback raises its permission dialog, which no scenario exercises
+        // and which lingers over the screen when the restart scenarios kill the app.
+        if (!AppiumSetup.Adb.TryRun(out var grant, "shell", "pm", "grant", AppiumSetup.App.Package, "android.permission.POST_NOTIFICATIONS"))
+        {
+            TestContext.Progress.WriteLine($"Couldn't grant POST_NOTIFICATIONS: {grant}");
+        }
     }
 
     [BeforeStep]

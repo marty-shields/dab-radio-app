@@ -17,6 +17,10 @@ public sealed partial class Native(WebView web)
 
     private static readonly TimeSpan LaunchTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>How many launches a scenario gets: Android's remove-task machinery, which follows a force-stop or a
+    /// clearApp, can kill the process a launch just started, and the next launch starts clean.</summary>
+    private const int LaunchAttempts = 3;
+
     /// <summary>Why the app's WebView isn't debuggable, once a launch in this run has found it.</summary>
     private static string? notDebuggable;
 
@@ -57,9 +61,27 @@ public sealed partial class Native(WebView web)
             Assert.Fail(notDebuggable);
         }
 
-        App.Context = NativeApp;
-        App.ActivateApp(AppiumSetup.App.Package);
-        if (!web.Holds(() => App.Contexts.Contains(WebView), LaunchTimeout))
+        var appeared = false;
+        for (var attempt = 1; attempt <= LaunchAttempts && !appeared; attempt++)
+        {
+            if (attempt > 1)
+            {
+                AppiumSetup.Adb.Shell("am", "force-stop", AppiumSetup.App.Package);
+            }
+
+            App.Context = NativeApp;
+            App.ActivateApp(AppiumSetup.App.Package);
+            appeared = web.Holds(() => App.Contexts.Contains(WebView), LaunchTimeout);
+
+            // An app still running without a WebView is the not-debuggable case, diagnosed when the loop ends; a
+            // gone process was killed by Android's remove-task machinery and the next launch starts clean.
+            if (!appeared && !ProcessGone())
+            {
+                break;
+            }
+        }
+
+        if (!appeared)
         {
             notDebuggable = NotDebuggable();
             Assert.Fail(notDebuggable ?? $"Timed out: {WebView} didn't appear.");
@@ -68,6 +90,10 @@ public sealed partial class Native(WebView web)
         App.Context = WebView;
         Launched = true;
     }
+
+    /// <summary>Whether the package has no running process; <c>pidof</c> reports none with an error exit or empty output.</summary>
+    private static bool ProcessGone() =>
+        !AppiumSetup.Adb.TryRun(out var pids, "shell", "pidof", AppiumSetup.App.Package) || pids.Trim().Length == 0;
 
     /// <summary>Why the tests can't reach the app's WebView when the app shows one with no DevTools socket; otherwise null.</summary>
     private static string? NotDebuggable()
