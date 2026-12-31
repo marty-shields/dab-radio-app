@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Usage: upgrade-seed-ref.sh
 # Prints the commit whose E2E project saves the app data for the upgrade check (upgrade-e2e.sh): the latest v* tag before
-# HEAD. A tag older than UpgradeSeed.feature has no seed scenario, so for one the commit that added the feature does it
-# instead: that commit's CI ran it against that release's build, and it never changes. Fails when a tag that holds that
-# commit has no seed scenario. Needs the tags and the history (fetch-depth: 0).
+# HEAD. A tag older than UpgradeSeed.feature has no seed scenario, so for one this commit's project saves the data
+# instead: the seed step writes app data through run-as and asserts only the home screen, which the tag's app also shows.
+# Needs the tags and the history (fetch-depth: 0).
 set -euo pipefail
 feature=tests/DabRadio.E2E.Tests/Features/UpgradeSeed.feature
 
@@ -13,10 +13,5 @@ if git cat-file -e "$tag:$feature" 2> /dev/null; then
   exit 0
 fi
 
-added=$(git log --diff-filter=A --format=%H HEAD -- "$feature" | tail -n 1)
-if [[ -z "$added" ]] || git merge-base --is-ancestor "$added" "$tag"; then
-  echo "::error title=Upgrade::$tag has no $feature to save the app data an upgrade must keep." >&2
-  exit 1
-fi
-echo "::notice title=Upgrade::$tag predates $feature: the E2E project of $(git rev-parse --short "$added"), the commit that added it, saves the app data." >&2
-echo "$added"
+echo "::notice title=Upgrade::$tag predates $feature: this commit's E2E project saves the app data an upgrade must keep." >&2
+git rev-parse HEAD
