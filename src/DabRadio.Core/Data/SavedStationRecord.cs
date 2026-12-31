@@ -4,11 +4,11 @@ using SQLite;
 namespace DabRadio.Core.Data;
 
 /// <summary>A saved station row: a full snapshot of the station fields at the moment it was saved.</summary>
-public sealed class SavedStationRecord
+public record SavedStationRecord
 {
     /// <summary>The station's uuid; one row per uuid.</summary>
     [PrimaryKey]
-    public string StationUuid { get; set; } = "";
+    public string StationUuid { get; set; } = ""; 
 
     public string Name { get; set; } = "";
 

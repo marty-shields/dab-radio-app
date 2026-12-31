@@ -36,6 +36,7 @@
         if (firstRender)
         {
             saved = await Saved.GetSavedAsync();
+            await InvokeAsync(StateHasChanged);
             if (Player.Current is not null)
             {
                 await LoadLiveAsync();

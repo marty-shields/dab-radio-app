@@ -4,7 +4,7 @@ using SQLite;
 namespace DabRadio.Core.Data;
 
 /// <summary>A saved podcast show row: a full snapshot of the show fields at the moment it was saved.</summary>
-public sealed class SavedPodcastShowRecord
+public record SavedPodcastShowRecord
 {
     /// <summary>The show's iTunes id; one row per id.</summary>
     [PrimaryKey]
