@@ -8,7 +8,7 @@ public record SavedStationRecord
 {
     /// <summary>The station's uuid; one row per uuid.</summary>
     [PrimaryKey]
-    public string StationUuid { get; set; } = ""; 
+    public string StationUuid { get; set; } = "";
 
     public string Name { get; set; } = "";
 
