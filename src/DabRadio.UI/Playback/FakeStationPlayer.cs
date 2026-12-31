@@ -10,17 +10,37 @@ public sealed class FakeStationPlayer : IStationPlayer
 
     public PlayerState State { get; private set; } = PlayerState.Stopped;
 
+    public string? ErrorReason { get; private set; }
+
+    public event Action? StateChanged;
+
     public void Play(Station station)
     {
         Current = station;
+        ErrorReason = null;
         State = PlayerState.Playing;
+        StateChanged?.Invoke();
     }
 
-    public void Stop() => State = PlayerState.Stopped;
+    public void Stop()
+    {
+        State = PlayerState.Stopped;
+        StateChanged?.Invoke();
+    }
 
     public void Show(Station station)
     {
         Current = station;
+        ErrorReason = null;
         State = PlayerState.Stopped;
+        StateChanged?.Invoke();
+    }
+
+    // Test helpers
+    public void SetState(PlayerState state, string? errorReason = null)
+    {
+        State = state;
+        ErrorReason = errorReason;
+        StateChanged?.Invoke();
     }
 }

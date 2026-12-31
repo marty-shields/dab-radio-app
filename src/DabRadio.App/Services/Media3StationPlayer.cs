@@ -1,0 +1,462 @@
+using Android.Content;
+using Android.Media;
+using AndroidX.Media3.Common;
+using AndroidX.Media3.ExoPlayer;
+using DabRadio.App.Logging;
+using DabRadio.Core.Domain;
+using DabRadio.Core.Services;
+using Microsoft.Extensions.Logging;
+using MediaMetadata = AndroidX.Media3.Common.MediaMetadata;
+
+namespace DabRadio.App.Services;
+
+/// <summary>
+/// <see cref="IStationPlayer"/> on Media3 ExoPlayer: resolves the stream URL per play, plays it with audio
+/// focus, and retries resolve or playback failures every five seconds for up to a minute before showing the
+/// error on the tuned station.
+/// </summary>
+public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
+{
+    private readonly IRadioBrowserClient client;
+    private readonly ILogger<Media3StationPlayer> logger;
+    private readonly PlaybackStateMachine machine;
+    private readonly object sync = new();
+
+    // Media3's Player.STATE_* values, the ones ExoPlayer reports through OnPlayerStateChanged.
+    private const int StateBuffering = 1;
+    private const int StateReady = 2;
+
+    // A live stream buffers for seconds, not minutes; silence this long means the stream stalled and ExoPlayer will not say so.
+    private const int BufferingWatchdogSeconds = 30;
+
+    private IExoPlayer? player;
+    private PlaybackListener? listener;
+    private AudioManager? audio;
+    private AudioFocusRequestClass? focusRequest;
+    private FocusListener? focusListener;
+    private CancellationTokenSource? retryCts;
+    private CancellationTokenSource? watchdogCts;
+    private bool notificationRequested;
+
+    public Media3StationPlayer(IRadioBrowserClient client, ILogger<Media3StationPlayer> logger)
+    {
+        this.client = client;
+        this.logger = logger;
+        machine = new PlaybackStateMachine();
+        machine.StateChanged += OnMachineStateChanged;
+    }
+
+    public Station? Current { get; private set; }
+
+    public PlayerState State => machine.State;
+
+    public string? ErrorReason => machine.ErrorReason;
+
+    public event Action? StateChanged;
+
+    /// <summary>The live player the media session wraps, or null before the first play.</summary>
+    internal IExoPlayer? NativePlayer
+    {
+        get { lock (sync) { return player; } }
+    }
+
+    public void Play(Station station)
+    {
+        Log.LogPlayRequested(logger);
+        Current = station;
+        RequestPostNotificationsOnce();
+        machine.BeginPlay();
+        var cts = NewRetryCts();
+        _ = PlayAsync(station, cts.Token);
+    }
+
+    public void Stop()
+    {
+        CancelRetry();
+        CancelBufferingWatchdog();
+        lock (sync) { player?.Stop(); }
+        AbandonAudioFocus();
+        machine.Reset();
+        StopService();
+    }
+
+    public void Show(Station station)
+    {
+        CancelRetry();
+        CancelBufferingWatchdog();
+        lock (sync) { player?.Stop(); }
+        machine.Reset();
+        Current = station;
+    }
+
+    public void Dispose()
+    {
+        CancelRetry();
+        CancelBufferingWatchdog();
+        lock (sync)
+        {
+            var player = this.player;
+            this.player = null;
+            if (player is not null)
+            {
+                if (listener is not null)
+                {
+                    player.RemoveListener(listener);
+                    listener = null;
+                }
+
+                player.Release();
+            }
+        }
+
+        AbandonAudioFocus();
+        machine.StateChanged -= OnMachineStateChanged;
+    }
+
+    internal void OnPlaybackStateChanged(bool playWhenReady, int playbackState)
+    {
+        if (playbackState == StateBuffering)
+        {
+            machine.OnBuffering();
+        }
+        else if (playbackState == StateReady && playWhenReady)
+        {
+            CancelBufferingWatchdog();
+            machine.OnPlaying();
+            Log.LogPlaybackStarted(logger, Current?.StationUuid ?? string.Empty);
+        }
+        else if (playbackState == StateReady && !playWhenReady)
+        {
+            CancelBufferingWatchdog();
+            machine.OnStopped();
+        }
+    }
+
+    internal void OnPlaybackError(PlaybackException? error) => FailPlayback(RootCause(error) ?? "Unknown error");
+
+    // Media3's wrapper message is generic ("Source error"); the actionable detail (e.g. a blocked
+    // cleartext host, a 403, a DNS failure) sits on the innermost cause.
+    private static string? RootCause(Exception? error)
+    {
+        while (error?.InnerException is not null)
+        {
+            error = error.InnerException;
+        }
+
+        return error?.Message;
+    }
+
+    private static bool IsAbsoluteHttpUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    private void FailPlayback(string reason)
+    {
+        CancelBufferingWatchdog();
+        var delay = machine.OnFailure(reason);
+        Log.LogPlaybackFailed(logger, Current?.StationUuid ?? string.Empty, reason);
+        if (delay is not TimeSpan retryDelay || Current is not Station station)
+        {
+            return;
+        }
+
+        CancellationToken token;
+        lock (sync) { token = retryCts?.Token ?? CancellationToken.None; }
+        _ = RetryAsync(station, retryDelay, token);
+    }
+
+    internal void OnAudioFocusChange(AudioFocus focusChange)
+    {
+        if (focusChange == AudioFocus.Gain)
+        {
+            return;
+        }
+
+        lock (sync) { player?.Pause(); }
+        if (focusChange == AudioFocus.Loss)
+        {
+            AbandonAudioFocus();
+        }
+    }
+
+    private async Task PlayAsync(Station station, CancellationToken token)
+    {
+        while (true)
+        {
+            ReadResult<string> resolved;
+            var player = EnsurePlayer();
+            if (player is not null)
+            {
+                try
+                {
+                    resolved = await client.ResolveStreamAsync(station, token);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    // A timeout or socket failure must reach the retry path, not kill playback silently;
+                    // HttpClient's timeout arrives as a TaskCanceledException, not a cancelled token.
+                    resolved = new ReadFailed(e.Message);
+                }
+
+                if (resolved is string url)
+                {
+                    StartPlayback(player, station, url);
+                    return;
+                }
+
+                // radio-browser's resolve endpoint can fail (site down, station removed) while the
+                // stream URL the list cached still works; fall back to it rather than failing playback.
+                if (IsAbsoluteHttpUrl(station.StreamUrl))
+                {
+                    Log.LogStreamResolveFallback(logger, station.StationUuid, resolved is ReadFailed resolveFailed ? resolveFailed.Reason ?? "Unknown error" : "Unknown error");
+                    StartPlayback(player, station, station.StreamUrl);
+                    return;
+                }
+            }
+            else
+            {
+                resolved = new ReadFailed("Player unavailable");
+            }
+
+            var reason = resolved is ReadFailed failed ? failed.Reason ?? "Unknown error" : "Unknown error";
+            var delay = machine.OnFailure(reason);
+            Log.LogPlaybackFailed(logger, station.StationUuid, reason);
+            if (delay is not TimeSpan retryDelay)
+            {
+                return;
+            }
+
+            try
+            {
+                await Task.Delay(retryDelay, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task RetryAsync(Station station, TimeSpan delay, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(delay, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await PlayAsync(station, token);
+    }
+
+    private IExoPlayer? EnsurePlayer()
+    {
+        lock (sync)
+        {
+            if (player is not null)
+            {
+                return player;
+            }
+
+            var builder = new ExoPlayerBuilder(global::Android.App.Application.Context);
+            var built = builder.Build();
+            builder.Dispose();
+            if (built is null)
+            {
+                return null;
+            }
+
+            listener = new PlaybackListener(this);
+            built.AddListener(listener);
+            player = built;
+            return built;
+        }
+    }
+
+    private void StartPlayback(IExoPlayer player, Station station, string url)
+    {
+        using var metadataBuilder = new MediaMetadata.Builder();
+        metadataBuilder.SetTitle(station.Name);
+        using var itemBuilder = new MediaItem.Builder();
+        _ = itemBuilder.SetUri(global::Android.Net.Uri.Parse(url));
+        _ = itemBuilder.SetMediaMetadata(metadataBuilder.Build());
+        using var item = itemBuilder.Build();
+        if (item is null)
+        {
+            return;
+        }
+
+        player.SetMediaItem(item);
+        player.Prepare();
+        player.PlayWhenReady = true;
+        StartBufferingWatchdog();
+        RequestAudioFocus();
+        StartService();
+    }
+
+    private void RequestAudioFocus()
+    {
+        audio ??= (AudioManager?)global::Android.App.Application.Context.GetSystemService(Context.AudioService);
+        if (audio is null || focusRequest is not null)
+        {
+            return;
+        }
+
+        focusListener ??= new FocusListener(this);
+        var builder = new AudioFocusRequestClass.Builder(AudioFocus.Gain).SetOnAudioFocusChangeListener(focusListener);
+        var request = builder.Build();
+        if (request is null)
+        {
+            return;
+        }
+
+        focusRequest = request;
+        audio.RequestAudioFocus(request);
+    }
+
+    private void AbandonAudioFocus()
+    {
+        if (audio is not null && focusRequest is not null)
+        {
+            audio.AbandonAudioFocusRequest(focusRequest);
+            focusRequest = null;
+        }
+    }
+
+    private void StartService()
+    {
+        var context = global::Android.App.Application.Context;
+        context.StartForegroundService(new Intent(context, typeof(PlaybackSessionService)));
+        Log.LogServiceStarted(logger);
+    }
+
+    private void StopService()
+    {
+        var context = global::Android.App.Application.Context;
+        context.StopService(new Intent(context, typeof(PlaybackSessionService)));
+    }
+
+    private void RequestPostNotificationsOnce()
+    {
+        if (notificationRequested)
+        {
+            return;
+        }
+
+        notificationRequested = true;
+        _ = RequestPostNotificationsAsync();
+    }
+
+    private static async Task RequestPostNotificationsAsync()
+    {
+        var status = await Microsoft.Maui.ApplicationModel.Permissions.CheckStatusAsync<Microsoft.Maui.ApplicationModel.Permissions.PostNotifications>();
+        if (status != Microsoft.Maui.ApplicationModel.PermissionStatus.Granted)
+        {
+            await Microsoft.Maui.ApplicationModel.Permissions.RequestAsync<Microsoft.Maui.ApplicationModel.Permissions.PostNotifications>();
+        }
+    }
+
+    private CancellationTokenSource NewRetryCts()
+    {
+        lock (sync)
+        {
+            retryCts?.Cancel();
+            retryCts?.Dispose();
+            retryCts = new CancellationTokenSource();
+            return retryCts;
+        }
+    }
+
+    private void CancelRetry()
+    {
+        lock (sync)
+        {
+            retryCts?.Cancel();
+            retryCts?.Dispose();
+            retryCts = null;
+        }
+    }
+
+    private void StartBufferingWatchdog()
+    {
+        CancelBufferingWatchdog();
+        var cts = new CancellationTokenSource();
+        lock (sync)
+        {
+            watchdogCts = cts;
+        }
+
+        _ = WatchdogAsync(cts.Token);
+    }
+
+    private async Task WatchdogAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(BufferingWatchdogSeconds), token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested || State != PlayerState.Buffering)
+        {
+            return;
+        }
+
+        FailPlayback("Stream stalled while buffering");
+    }
+
+    private void CancelBufferingWatchdog()
+    {
+        CancellationTokenSource? cts;
+        lock (sync)
+        {
+            cts = watchdogCts;
+            watchdogCts = null;
+        }
+
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+
+    private void OnMachineStateChanged() => StateChanged?.Invoke();
+
+    private sealed class FocusListener : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
+    {
+        private readonly Media3StationPlayer owner;
+
+        public FocusListener(Media3StationPlayer owner) => this.owner = owner;
+
+        public void OnAudioFocusChange(AudioFocus focusChange) => owner.OnAudioFocusChange(focusChange);
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage((int)AppEvent.PlayRequested, LogLevel.Information, "Play requested")]
+        public static partial void LogPlayRequested(ILogger logger);
+
+        [LoggerMessage((int)AppEvent.PlaybackStarted, LogLevel.Information, "Playback started for station {StationUuid}")]
+        public static partial void LogPlaybackStarted(ILogger logger, string stationUuid);
+
+        [LoggerMessage((int)AppEvent.PlaybackFailed, LogLevel.Warning, "Playback failed for station {StationUuid} reason {Reason}")]
+        public static partial void LogPlaybackFailed(ILogger logger, string stationUuid, string reason);
+
+        [LoggerMessage((int)AppEvent.ServiceStarted, LogLevel.Information, "Media session service started")]
+        public static partial void LogServiceStarted(ILogger logger);
+
+        [LoggerMessage((int)AppEvent.StreamResolveFallback, LogLevel.Information, "Stream resolve failed ({Reason}); using the station's cached stream URL for {StationUuid}")]
+        public static partial void LogStreamResolveFallback(ILogger logger, string reason, string stationUuid);
+    }
+}

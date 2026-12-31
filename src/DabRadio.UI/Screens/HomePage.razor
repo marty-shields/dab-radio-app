@@ -1,11 +1,12 @@
 @page "/"
+@implements IDisposable
 @inject IStationPlayer Player
 @inject IStationCache Cache
 @inject ILastStationStore Store
 @inject NavigationManager Nav
 
-<HomeView Station="Player.Current" State="Player.State"
-          OnPlay="Play" OnStop="Stop"
+<HomeView Station="@Player.Current" State="@Player.State" ErrorReason="@Player.ErrorReason"
+          OnPlay="@Play" OnStop="@Stop"
           OnPrevious="() => StepAsync(-1)" OnNext="() => StepAsync(1)"
           OnOpenStations="@(() => Nav.NavigateTo("/stations"))" OnOpenSettings="@(() => Nav.NavigateTo("/settings"))" />
 
@@ -17,7 +18,17 @@
         {
             Player.Show(last);
         }
+        Player.StateChanged += OnStateChanged;
     }
+
+    public void Dispose()
+    {
+        Player.StateChanged -= OnStateChanged;
+    }
+
+    void IDisposable.Dispose() => Dispose();
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
 
     private void Play(Station station)
     {

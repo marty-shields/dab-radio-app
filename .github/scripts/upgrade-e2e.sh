@@ -4,7 +4,7 @@
 # UpgradeSeed.feature through its own screens on <previous apk> and leaves the app installed. Then this commit's @upgrade
 # scenario installs this build over it and checks them, so this commit's steps never drive the last release's screens.
 # A failed try starts again from an uninstalled app, up to <tries> tries in all. For a tag older than UpgradeSeed.feature
-# another commit's project saves the app data (upgrade-seed-ref.sh).
+# this commit's project saves the app data (upgrade-seed-ref.sh).
 # Needs the tags (fetch-depth: 0) and what e2e-run.sh needs: RESULTS, CHROMEDRIVER, and E2E_APP_PACKAGE and E2E_APP_APK
 # for a build other than the Debug app. Both APKs must be signed with the same key.
 set -euo pipefail

@@ -61,4 +61,19 @@
         </Template>
     </Story>
 
+    <Story Name="Failed">
+        <Template>
+            <HomeView
+                Station="@SampleData.Stations[0]"
+                State="@Failed"
+                ErrorReason="Stream unavailable"
+                OnPlay="_ => { }"
+                OnStop="_ => { }"
+                OnPrevious="_ => { }"
+                OnNext="_ => { }"
+                OnOpenStations="_ => { }"
+                OnOpenSettings="_ => { }" />
+        </Template>
+    </Story>
+
 </Stories>

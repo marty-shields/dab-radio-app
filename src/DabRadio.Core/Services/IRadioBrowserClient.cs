@@ -6,4 +6,6 @@ namespace DabRadio.Core.Services;
 public interface IRadioBrowserClient
 {
     Task<ReadResult<IReadOnlyList<Station>>> SearchAsync(CancellationToken cancellationToken = default);
+
+    Task<ReadResult<string>> ResolveStreamAsync(Station station, CancellationToken cancellationToken = default);
 }

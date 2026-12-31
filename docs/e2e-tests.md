@@ -4,7 +4,7 @@ Running the E2E suite on a phone or an emulator, and where the results go. Set u
 ## Each run
 1. Connect the device and unlock it; keep it unlocked (Developer options → **Stay awake** helps). A locked device fails each test.
 2. Build the App: `dotnet build src/DabRadio.App -f net11.0-android`. The tests install this APK; they don't build it. CI and `e2e-local.sh` build with `-p:ApplicationDisplayVersion=1.0.0-e2e.<run id>` (`1.0.0-e2e.<epoch>` locally) so a check of a version line on a screen proves it reads the build's version rather than the `1.0.0` default. Build and test from the same commit.
-3. Run the tests: every scenario the Debug app runs (all but `@upgrade`, see [Tags](#tags)), the smoke scenarios, one feature's:
+3. Run the tests: every scenario the Debug app runs (all but `@upgrade` and `@upgrade-seed`, see [Tags](#tags)), the smoke scenarios, one feature's:
    ```
    dotnet test tests/DabRadio.E2E.Tests --filter "Category!=upgrade"
    dotnet test tests/DabRadio.E2E.Tests --filter "Category=smoke"
@@ -21,8 +21,10 @@ Running the E2E suite on a phone or an emulator, and where the results go. Set u
 ## Tags
 - `@smoke`: a quick check of the main paths.
 - `@release`: also runs on the Release build. These are the `@smoke` scenarios.
+- `@upgrade-seed`: the upgrade check's first half, run on the previous APK by `upgrade-e2e.sh`; the shards skip it.
+- `@upgrade`: the upgrade check's second half, run over the previous APK by `upgrade-e2e.sh` and `release-e2e.yml`; the shards skip it.
 
-The upgrade check's seed and verification scenarios are not in this repo yet; see [The upgrade check](#the-upgrade-check).
+The upgrade check's seed and verification scenarios are in this repo: `UpgradeSeed.feature` (`@upgrade-seed`) and `Upgrade.feature` (`@upgrade`); see [The upgrade check](#the-upgrade-check).
 
 ## Other builds
 Run settings choose the build under test. The Debug app is the default.
@@ -47,15 +49,18 @@ E2E_APP_PACKAGE=uk.martinshields.dabradio E2E_APP_APK=<folder>/uk.martinshields.
 
 The scenarios that need them:
 - **Release build** (`release-e2e.yml`): one job builds the x64 Release APK, signed with the debug key and never published. On one emulator it starts cleanly (`release-smoke.sh`), then the `@release` scenarios run on it. On another, the upgrade check installs it over the last release's x64 Release APK, which `previous-apk.sh` builds with the same debug keystore, passed from the build job.
-- **Upgrade** (`@upgrade`): the Debug app in `upgrade-e2e.yml` and the Release app in `release-e2e.yml`. No scenario carries the tag yet; see [The upgrade check](#the-upgrade-check).
+- **Upgrade** (`@upgrade`): the Debug app in `upgrade-e2e.yml` and the Release app in `release-e2e.yml`. `UpgradeSeed.feature` carries `@upgrade-seed` and `Upgrade.feature` carries `@upgrade`; see [The upgrade check](#the-upgrade-check).
 - **Backup**: DAB Radio's backup and device-transfer rules exclude every domain — the app keeps nothing worth restoring — so there is no `@backup` scenario; `AndroidManifestTests` checks the rules.
+- **Playback**: the Playback feature seeds the device with a station list and a last station (so it never waits on radio-browser.info), picks the first station and asserts the home card reaches playing state, or the error card in the regression scenario. The seeded stations stream silence that `e2e-run.sh` serves from the host loopback — the emulator reaches it as `10.0.2.2` — so a scenario depends on neither a stream host nor its DNS; run them on an emulator.
 
 ## The upgrade check
 `upgrade-e2e.sh <previous apk> <tries>` runs it in two halves, so this commit's steps never drive the last release's screens. A change to a screen's selectors can't fail it.
-1. The last release saves its data. `upgrade-e2e.sh` uninstalls the app, builds the E2E project of the latest `v*` tag, and runs that project's `@upgrade-seed` scenario (`UpgradeSeed.feature`) on the previous APK with its own steps and Appium, and leaves the app installed with that data.
-2. This build checks it. This commit's `@upgrade` scenario (`Upgrade.feature`) runs with `PreviousApk` set. It checks that the installed APK is `PreviousApk` (same SHA-256), installs this build over it with `adb install -r`, then checks the data survived and the screens still open.
+1. The last release reads the seeded data. `upgrade-e2e.sh` uninstalls the app, builds the E2E project of the latest `v*` tag, and runs that project's `@upgrade-seed` scenario (`UpgradeSeed.feature`) on the previous APK with its own steps and Appium, and leaves the app installed.
+2. This build checks it. This commit's `@upgrade` scenario (`Upgrade.feature`) runs with `PreviousApk` set. It checks that the installed APK is `PreviousApk` (same SHA-256), seeds the app data itself, checks the previous build's Home shows the seeded station, installs this build over it with `adb install -r`, then checks the data survived and the screens still open. It seeds inside the scenario because the per-scenario hook clears the app's data at the start of every scenario, so data saved in the first half would not reach the second.
 
-No scenario carries `@upgrade-seed` or `@upgrade` yet. The seed and verification scenarios need data an upgrade must keep — the last-tuned station and the station cache — and they land with the playback feature. Until a tagged release has `UpgradeSeed.feature`, `upgrade-e2e.sh` fails at `upgrade-seed-ref.sh`: for a tag whose project has no seed scenario it runs the E2E project of the commit that added the feature instead, and it fails when no commit in the history has one.
+Both halves' scenarios are in this repo. `UpgradeSeed.feature` (`@upgrade-seed`) runs the `Given` step in `Steps/SeedSteps.cs`, which writes the app's own data through `run-as` — or through `adb root`, chowned and relabelled for the app, on a Release package where run-as refuses it — the day's station list to `files/stations.json` and the last tuned station to the default preferences file MAUI's `Preferences` reads — restarts the app and checks Home shows the seeded last station. `Upgrade.feature` (`@upgrade`) checks the installed APK is `PreviousApk` (same SHA-256), runs the same `Given` seed step, checks Home shows the seeded last station on the previous build, installs this build over it with `adb install -r`, then checks Home still shows the seeded last station and the stations list renders rows from the seeded cache.
+
+`upgrade-seed-ref.sh` runs the seed from the latest `v*` tag when that tag's project holds `UpgradeSeed.feature`; until a tagged release does, it runs this commit's E2E project — the seed step writes the app's data through `run-as`, or `adb root` on a Release package, and asserts only the home screen, which the release's app also shows — so the upgrade checks run this repo's seed on the last release's APK.
 
 The device state between the halves is the contract. The tag's project defines what the first half saves, and the current one checks it:
 - The app is installed from `PreviousApk`, under `AppPackage` (`E2E_APP_PACKAGE`), and has not been cleared.

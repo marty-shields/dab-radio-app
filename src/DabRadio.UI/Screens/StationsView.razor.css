@@ -1,8 +1,9 @@
 /* The kit's toolbar slot has no padding and SearchField no outer margin; the wireframe's toolbar
-   gives the search field --space-2 above and --space-4 inline. The content slot's --space-4 top
-   padding is the gap below it. */
+   gives the search field --space-2 above and --space-4 inline, but the toolbar scrolls (overflow-y),
+   so the focused field's outline clips at its edges unless the row pads around it: --space-3 above
+   and below keeps the ring clear. The content slot's --space-4 top padding sits below the row. */
 .toolbar-row {
-    padding: var(--space-2) var(--space-4) 0;
+    padding: var(--space-3) var(--space-4);
 }
 
 /* Letter groups keep the kit's rows contiguous; the gap separates one letter's block from the next. */

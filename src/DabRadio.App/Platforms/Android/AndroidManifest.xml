@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:allowBackup="${allowBackup}" android:dataExtractionRules="@xml/${dataExtractionRules}" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true"></application>
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Base permission targetSdk 34+ requires alongside the type-specific one; without it every
+         startForeground call is denied and the service is killed for not promoting in time. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application android:allowBackup="${allowBackup}" android:dataExtractionRules="@xml/${dataExtractionRules}" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" android:usesCleartextTraffic="true">
+        <service android:name="DabRadio.App.Services.PlaybackSessionService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+    </application>
 </manifest>

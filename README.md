@@ -94,7 +94,7 @@ DAB Radio is sideloaded: it isn't on Google Play.
 |---|---|
 | App | [.NET MAUI Blazor Hybrid](https://learn.microsoft.com/dotnet/maui/user-interface/controls/blazorwebview) on .NET 11: Razor components in a native Android shell |
 | Platform | Android 16 (API 36), sideloaded |
-| Data | Station list from [radio-browser.info](https://www.radio-browser.info/) (public domain), cached on the device; playback is a stub until the follow-up task wires a real player |
+| Data | Station list from [radio-browser.info](https://www.radio-browser.info/) (public domain), cached on the device; playback uses Media3/ExoPlayer with background service |
 | Design system | Design tokens, components and screens, documented in a [BlazingStory](https://github.com/jsakamoto/BlazingStory) stories site, published on the [combined stories site](https://marty-shields.github.io/app-ui-kit/) with the kit and both apps |
 | Tests | NUnit unit tests, bUnit component tests, and end-to-end Gherkin features run by Reqnroll and Appium on a phone or emulator |
 | CI | GitHub Actions builds and tests every pull request, end-to-end tests on emulators included; the release workflow runs them again, then signs and publishes the APK; Dependabot keeps packages current |

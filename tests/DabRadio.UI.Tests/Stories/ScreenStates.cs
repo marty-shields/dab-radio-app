@@ -26,6 +26,7 @@ public static class ScreenStates
         new("Screens/Home", "Playing", c => Home(c, SampleData.Stations[0], PlayerState.Playing)),
         new("Screens/Home", "Paused", c => Home(c, SampleData.Stations[0], PlayerState.Stopped)),
         new("Screens/Home", "Buffering", c => Home(c, SampleData.Stations[0], PlayerState.Buffering)),
+        new("Screens/Home", "Failed", c => Home(c, SampleData.Stations[0], PlayerState.Failed)),
 
         new("Screens/Stations", "Alphabetical", c => Stations(c, SampleData.Stations, "")),
         new("Screens/Stations", "Searching", c => Stations(c, SampleData.Stations, "ra")),
@@ -43,6 +44,7 @@ public static class ScreenStates
         context.Render<HomeView>(p => p
             .Add(x => x.Station, station)
             .Add(x => x.State, state)
+            .Add(x => x.ErrorReason, state == PlayerState.Failed ? "Stream unavailable" : null)
             .Add(x => x.OnPlay, (Station _) => { })
             .Add(x => x.OnStop, () => { })
             .Add(x => x.OnPrevious, () => { })

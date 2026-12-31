@@ -29,6 +29,32 @@ public class HomePageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task Step_WhenTheListCannotBeLoaded_KeepsTheRestoredStation()
+    {
+        Store.LastStation = Last;
+        Cache.Fails = true;
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=next]").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=station-name]").TextContent, Is.EqualTo(Last.Name));
+    }
+
+    [Test]
+    public async Task PlayerFailure_ShowsTheErrorCard()
+    {
+        Store.LastStation = Last;
+        var cut = Context.Render<HomePage>();
+
+        Player.SetState(PlayerState.Failed, "Stream unavailable");
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Markup, Does.Contain("data-testid=\"home-error\""));
+        Assert.That(cut.Markup, Does.Contain("Stream unavailable"));
+    }
+
+    [Test]
     public void Idle_ShowsTheEmptyState()
     {
         var cut = Context.Render<HomePage>();

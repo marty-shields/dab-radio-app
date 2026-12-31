@@ -11,12 +11,20 @@ public class AndroidManifestTests
     private static readonly XNamespace Android = "http://schemas.android.com/apk/res/android";
 
     [Test]
-    public void No_media_permissions_before_playback()
+    public void Media_permissions_are_declared_for_playback()
     {
         var manifest = XDocument.Parse(RepoFiles.Read("src", "DabRadio.App", "Platforms", "Android", "AndroidManifest.xml"));
+        var android = "http://schemas.android.com/apk/res/android";
 
-        Assert.That(manifest.Descendants("uses-permission").Select(e => (string?)e.Attribute("name")), Is.Empty,
-            "The scaffold declares no permissions: they arrive with the playback task (plan 01-scaffold-dab-radio-app, requirement 9).");
+        var perms = manifest.Descendants("uses-permission")
+            .Select(e => (string?)e.Attribute(XName.Get("name", android)))
+            .ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(perms, Has.Member("android.permission.INTERNET"));
+            Assert.That(perms, Has.Member("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"));
+            Assert.That(perms, Has.Member("android.permission.POST_NOTIFICATIONS"));
+        });
     }
 
     [Test]

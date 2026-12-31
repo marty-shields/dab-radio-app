@@ -28,6 +28,9 @@
     <PackageVersion Include="Shields.UI" Version="2.2.0" />
     <PackageVersion Include="Shields.UI.Stories" Version="2.2.0" />
     <PackageVersion Include="Shields.UI.Testing" Version="2.2.0" />
+    <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.11.1" />
+    <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer.Hls" Version="1.11.1" />
+    <PackageVersion Include="Xamarin.AndroidX.Media3.Session" Version="1.11.1" />
   </ItemGroup>
 
 </Project>
