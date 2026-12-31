@@ -2,6 +2,7 @@ using DabRadio.Core.Data;
 using DabRadio.Core.Domain;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
+using Shields.UI.Components.Actions;
 
 namespace DabRadio.UI.Tests.Screens;
 
@@ -119,11 +120,14 @@ public class PodcastEpisodesViewTests : ComponentTestBase
             .Add(x => x.Show, Show)
             .Add(x => x.Episodes, SampleData.PodcastEpisodes)
             .Add(x => x.Progress, progress));
+        var check = Context.Render<Icon>(p => p.Add(x => x.Name, IconName.Check));
 
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("[data-testid=episode-ep-117] [data-testid=watched]").TextContent, Does.Contain("Watched"));
             Assert.That(cut.Find("[data-testid=episode-ep-117]").TextContent, Does.Not.Contain("min left"), "a watched row keeps no position aside");
+            Assert.That(cut.Find("[data-testid=watched] svg path").GetAttribute("d"),
+                Is.EqualTo(check.Find("svg path").GetAttribute("d")), "the kit's check glyph, IconName.Check, not the badge's default record mark");
         });
     }
 

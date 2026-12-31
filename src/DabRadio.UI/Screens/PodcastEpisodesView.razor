@@ -83,7 +83,7 @@
     public EventCallback<PodcastEpisode> OnPick { get; set; }
 
     /// <summary>The badge a watched row shows at its end, in place of the duration aside.</summary>
-    private static readonly RenderFragment WatchedBadge = @<SuccessBadge Text="Watched" TestId="watched" />;
+    private static readonly RenderFragment WatchedBadge = @<SuccessBadge Text="Watched" Icon="IconName.Check" TestId="watched" />;
 
     /// <summary>The remaining whole minutes, at least 1.</summary>
     private static string RemainingText(EpisodeProgressRecord saved) =>
