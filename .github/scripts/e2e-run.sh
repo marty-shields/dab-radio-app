@@ -37,6 +37,8 @@ with open(sys.argv[1], "wb") as f:
     f.write(b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16))
     f.write(b"data" + struct.pack("<I", len(data)) + data)
 PY
+# The Episode Progress scenarios play a show whose feed and enclosures come from the same folder.
+cp "$(dirname "$0")/../../tests/DabRadio.E2E.Tests/Feeds/podcast-feed.xml" "$stream_dir/"
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$stream_dir" >/dev/null 2>&1 &
 stream_pid=$!
 trap 'kill "$stream_pid" 2>/dev/null || true; rm -rf "$stream_dir"' EXIT
