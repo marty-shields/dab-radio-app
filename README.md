@@ -62,6 +62,12 @@ It's built for one person and one phone: no accounts, no sign-up.
     </td>
     <td align="center">
       <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/stations-favourites-dark.png" />
+        <img src="docs/images/readme/stations-favourites-light.png" alt="Station list, with favourites" width="150" />
+      </picture>
+    </td>
+    <td align="center">
+      <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/settings-dark.png" />
         <img src="docs/images/readme/settings-light.png" alt="Settings" width="150" />
       </picture>
@@ -70,6 +76,7 @@ It's built for one person and one phone: no accounts, no sign-up.
   <tr>
     <td align="center"><sub><b>Now playing</b></sub></td>
     <td align="center"><sub><b>Station list</b></sub></td>
+    <td align="center"><sub><b>Station list, with favourites</b></sub></td>
     <td align="center"><sub><b>Settings</b></sub></td>
   </tr>
 </table>
