@@ -48,4 +48,7 @@ internal enum AppEvent
 
     /// <summary>The service could not promote itself to the foreground; the reason it gave.</summary>
     ForegroundPromotionFailed = 5055,
+
+    /// <summary>Stream resolve failed; playback fell back to the station's cached stream URL.</summary>
+    StreamResolveFallback = 5056,
 }

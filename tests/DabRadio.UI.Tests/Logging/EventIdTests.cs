@@ -61,6 +61,7 @@ public partial class EventIdTests
             ["PlaybackFailed"] = 5053,
             ["ServiceStarted"] = 5054,
             ["ForegroundPromotionFailed"] = 5055,
+            ["StreamResolveFallback"] = 5056,
         }));
 
     /// <summary>Each <c>AppEvent</c> member's name and value, read from its source file.</summary>

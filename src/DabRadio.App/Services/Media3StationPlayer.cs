@@ -146,6 +146,9 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         return error?.Message;
     }
 
+    private static bool IsAbsoluteHttpUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
     private void FailPlayback(string reason)
     {
         CancelBufferingWatchdog();
@@ -201,6 +204,15 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                 if (resolved is string url)
                 {
                     StartPlayback(player, station, url);
+                    return;
+                }
+
+                // radio-browser's resolve endpoint can fail (site down, station removed) while the
+                // stream URL the list cached still works; fall back to it rather than failing playback.
+                if (IsAbsoluteHttpUrl(station.StreamUrl))
+                {
+                    Log.LogStreamResolveFallback(logger, station.StationUuid, resolved is ReadFailed resolveFailed ? resolveFailed.Reason ?? "Unknown error" : "Unknown error");
+                    StartPlayback(player, station, station.StreamUrl);
                     return;
                 }
             }
@@ -443,5 +455,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
         [LoggerMessage((int)AppEvent.ServiceStarted, LogLevel.Information, "Media session service started")]
         public static partial void LogServiceStarted(ILogger logger);
+
+        [LoggerMessage((int)AppEvent.StreamResolveFallback, LogLevel.Information, "Stream resolve failed ({Reason}); using the station's cached stream URL for {StationUuid}")]
+        public static partial void LogStreamResolveFallback(ILogger logger, string reason, string stationUuid);
     }
 }
