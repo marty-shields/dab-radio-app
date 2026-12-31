@@ -9,4 +9,8 @@
     <PackageReference Include="Reqnroll.NUnit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../../src/DabRadio.Core/DabRadio.Core.csproj" />
+  </ItemGroup>
+
 </Project>

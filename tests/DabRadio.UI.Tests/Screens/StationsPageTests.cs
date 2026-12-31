@@ -138,10 +138,11 @@ public class StationsPageTests : ComponentTestBase
     }
 
     [Test]
-    public void Saved_stations_appear_under_a_Favourites_group()
+    public async Task Saved_stations_appear_under_a_Favourites_group()
     {
-        SavedStations.Save(SampleData.Stations.First(s => s.StationUuid == "uuid-capital"));
+        await SavedStations.SaveAsync(SampleData.Stations.First(s => s.StationUuid == "uuid-capital"));
         var cut = Context.Render<StationsPage>();
+        await WaitForRendererAsync();
 
         Assert.Multiple(() =>
         {

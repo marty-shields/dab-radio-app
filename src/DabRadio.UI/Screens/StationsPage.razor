@@ -7,17 +7,22 @@
 @inject NavigationManager Nav
 @inject ILogger<StationsPage> Logger
 
-<StationsView Stations="@stations" Saved="@Favourites.Saved" Search="@search" Loading="@loading" Failed="@failed"
+<StationsView Stations="@stations" Saved="@saved" Search="@search" Loading="@loading" Failed="@failed"
               OnSearchChanged="@OnSearchChanged" OnRetry="@LoadAsync" OnRefresh="@RefreshAsync"
               OnBack="@(() => Nav.NavigateTo("/"))" OnPick="@Pick" />
 
 @code {
     private IReadOnlyList<Station> stations = [];
+    private IReadOnlyList<Station> saved = [];
     private string search = "";
     private bool loading = true;
     private bool failed;
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        saved = await Favourites.GetSavedAsync();
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {

@@ -32,7 +32,7 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     [Test]
     public async Task Loads_a_saved_show_its_feed_lists()
     {
-        SavedPodcasts.Save(Show);
+        await SavedPodcasts.SaveAsync(Show);
         var cut = RenderShow();
 
         await WaitForRendererAsync();
@@ -107,7 +107,7 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     [Test]
     public async Task Pick_resumes_at_saved_position()
     {
-        SavedPodcasts.Save(Show);
+        await SavedPodcasts.SaveAsync(Show);
         var episode = SampleData.PodcastEpisodes[1]; // Ep 117, 52:00.
         Progress.Seed(episode, 1200, 3120); // 20 of 52 minutes in.
         var nav = Context.Services.GetRequiredService<NavigationManager>();
@@ -130,7 +130,7 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     [Test]
     public async Task Pick_watched_or_new_starts_at_zero()
     {
-        SavedPodcasts.Save(Show);
+        await SavedPodcasts.SaveAsync(Show);
         Progress.Seed(SampleData.PodcastEpisodes[0], 900, 2880, watched: true); // A watched row keeps no place in the store; the place guards against a resume regression.
         var nav = Context.Services.GetRequiredService<NavigationManager>();
         var cut = RenderShow();
@@ -159,7 +159,7 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     [Test]
     public async Task Pick_past_end_marks_watch_and_toasts()
     {
-        SavedPodcasts.Save(Show);
+        await SavedPodcasts.SaveAsync(Show);
         var episode = SampleData.PodcastEpisodes[1]; // Ep 117, 52:00.
         Progress.Seed(episode, 3120, 3120); // At the end, still unwatched.
         var snackbar = Context.Services.GetRequiredService<SnackbarService>();

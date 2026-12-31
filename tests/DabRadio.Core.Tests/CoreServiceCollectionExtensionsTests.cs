@@ -23,6 +23,8 @@ public class CoreServiceCollectionExtensionsTests
             (typeof(IPodcastFeedClient), typeof(RssPodcastFeedClient), ServiceLifetime.Singleton),
             (typeof(DatabaseGate), typeof(DatabaseGate), ServiceLifetime.Singleton),
             (typeof(IEpisodeProgressStore), (Type?)null, ServiceLifetime.Singleton),
+            (typeof(ISavedStationStore), (Type?)null, ServiceLifetime.Singleton),
+            (typeof(ISavedPodcastStore), (Type?)null, ServiceLifetime.Singleton),
             (typeof(EpisodeProgressTracker), typeof(EpisodeProgressTracker), ServiceLifetime.Singleton),
         }));
     }
@@ -36,6 +38,21 @@ public class CoreServiceCollectionExtensionsTests
             .BuildServiceProvider();
 
         Assert.That(provider.GetRequiredService<IEpisodeProgressStore>(), Is.InstanceOf<EpisodeProgressStore>());
+    }
+
+    [Test]
+    public void AddCore_ResolvesSavedStores()
+    {
+        using var provider = new ServiceCollection()
+            .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
+            .AddCore("stations.json", "progress.db3")
+            .BuildServiceProvider();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(provider.GetRequiredService<ISavedStationStore>(), Is.InstanceOf<SavedStationStore>());
+            Assert.That(provider.GetRequiredService<ISavedPodcastStore>(), Is.InstanceOf<SavedPodcastStore>());
+        });
     }
 
     [Test]

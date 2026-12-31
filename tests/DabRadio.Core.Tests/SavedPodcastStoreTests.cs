@@ -1,157 +1,125 @@
+using DabRadio.Core.Data;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Logging;
-using DabRadio.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using SQLite;
 
 namespace DabRadio.Core.Tests;
 
-/// <summary>The saved-podcasts file: a round trip through it, one entry per show id, an atomic write, and a corrupt file kept aside.</summary>
+/// <summary>SQLite saved podcasts: round-trip, upsert, removal, failure handling.</summary>
 public class SavedPodcastStoreTests
 {
     private static readonly PodcastShow Test = new("show-test", "https://feeds.example/test.xml", "Test Show", "Tester", "https://static.example/test.png");
 
     private string folder = "";
     private string path = "";
-    private FakeLogger<FileSavedPodcastStore> logger = null!;
+    private FakeLogger<SavedPodcastStore> logger = null!;
 
     [SetUp]
     public void SetUp()
     {
         folder = Path.Combine(Path.GetTempPath(), $"dabradio-podcasts-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
-        path = Path.Combine(folder, "saved-podcasts.json");
-        logger = new FakeLogger<FileSavedPodcastStore>();
+        path = Path.Combine(folder, "dab-radio.db3");
+        logger = new FakeLogger<SavedPodcastStore>();
     }
 
     [TearDown]
     public void TearDown() => Directory.Delete(folder, recursive: true);
 
     [Test]
-    public void Save_round_trips_through_the_file()
+    public async Task Save_round_trips_through_the_database()
     {
-        NewStore().Save(Test);
+        await NewStore().SaveAsync(Test);
 
-        Assert.That(NewStore().Saved, Is.EqualTo(new[] { Test }), "a later store, as a restart, reads what was saved");
+        var saved = await NewStore().GetSavedAsync();
+        Assert.That(saved, Is.EqualTo(new[] { Test }), "a later store, as a restart, reads what was saved");
     }
 
     [Test]
-    public void Saving_twice_keeps_one_entry_per_id()
+    public async Task Save_upserts_one_row_per_id()
     {
         var store = NewStore();
-        store.Save(Test);
-        store.Save(Test with { Name = "Test Show HD" });
+        await store.SaveAsync(Test);
+        await store.SaveAsync(Test with { Name = "Test Show HD" });
 
-        Assert.That(store.Saved, Is.EqualTo(new[] { Test with { Name = "Test Show HD" } }), "the newer entry replaces the saved one");
-        Assert.That(NewStore().Saved, Has.Count.EqualTo(1));
+        var saved = await store.GetSavedAsync();
+        Assert.That(saved, Is.EqualTo(new[] { Test with { Name = "Test Show HD" } }), "the newer entry replaces the saved one");
+
+        var saved2 = await NewStore().GetSavedAsync();
+        Assert.That(saved2, Has.Count.EqualTo(1));
     }
 
     [Test]
-    public void Remove_deletes_the_saved_show()
+    public async Task Get_returns_what_was_saved()
     {
         var store = NewStore();
-        store.Save(Test);
-
-        store.Remove(Test);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(store.Saved, Is.Empty);
-            Assert.That(NewStore().Saved, Is.Empty, "the removal reached the file");
-        });
+        await store.SaveAsync(Test);
+        var saved = await store.GetSavedAsync();
+        Assert.That(saved, Is.EqualTo(new[] { Test }));
     }
 
     [Test]
-    public void Removing_an_unsaved_show_does_nothing()
+    public async Task Remove_deletes_the_saved_show()
     {
         var store = NewStore();
+        await store.SaveAsync(Test);
+        await store.RemoveAsync(Test);
 
-        store.Remove(Test);
+        var saved = await store.GetSavedAsync();
+        Assert.That(saved, Is.Empty);
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(store.Saved, Is.Empty);
-            Assert.That(File.Exists(path), Is.False, "no file appears for a show that was never saved");
-        });
+        var saved2 = await NewStore().GetSavedAsync();
+        Assert.That(saved2, Is.Empty, "the removal reached the database");
     }
 
     [Test]
-    public void Save_leaves_the_file_and_no_temporary_beside_it()
-    {
-        NewStore().Save(Test);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(Directory.GetFiles(folder), Is.EqualTo(new[] { path }), "the write went through a temp file and moved over it");
-            Assert.That(NewStore().Saved, Is.EqualTo(new[] { Test }));
-        });
-    }
-
-    [Test]
-    public void Failed_temporary_write_leaves_the_previous_file_whole()
+    public async Task Remove_of_unsaved_does_nothing()
     {
         var store = NewStore();
-        store.Save(Test);
+        await store.RemoveAsync(Test);
 
-        Directory.CreateDirectory(path + ".tmp"); // The temp path is now a directory, so the next write to it fails.
-        store.Save(Test with { Name = "Test Show HD" });
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(File.ReadAllText(path), Does.Not.Contain("Test Show HD"), "the failed write left the first save untouched");
-            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(CoreEvent.PodcastFavouritesWriteFailed));
-        });
+        var saved = await store.GetSavedAsync();
+        Assert.That(saved, Is.Empty);
     }
 
     [Test]
-    public void Missing_file_loads_empty()
+    public async Task Unusable_database_logs_and_reads_empty()
     {
-        var store = NewStore();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(store.Saved, Is.Empty);
-            Assert.That(LoggedEvents.Of(logger), Is.Empty, "a fresh install is not a failure");
-        });
-    }
-
-    [Test]
-    public void Corrupt_file_loads_empty_keeps_a_copy_and_logs()
-    {
-        File.WriteAllText(path, "{ not json");
-
-        var store = NewStore();
-        var saved = store.Saved; // The store reads the file lazily, on the first access to what it saved.
-        var logged = LoggedEvents.Of(logger);
+        var (store, _) = NewStoreUnusable();
+        var saved = await store.GetSavedAsync();
 
         Assert.Multiple(() =>
         {
             Assert.That(saved, Is.Empty);
-            Assert.That(File.ReadAllText(BadCopy()), Is.EqualTo("{ not json"), "the corrupt file is kept aside");
-            Assert.That(logged, Has.Count.EqualTo(1), "one line says why the file was set aside");
-            Assert.That(logged[0].Id, Is.EqualTo(CoreEvent.PodcastFavouritesReadFailed));
-            Assert.That(logged[0].Level, Is.EqualTo(LogLevel.Warning));
-            Assert.That(logged[0].Message, Does.StartWith("Saved shows could not be read"));
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(CoreEvent.SavedPodcastsStoreFailed));
+            Assert.That(LoggedEvents.Of(logger)[0].Level, Is.EqualTo(LogLevel.Warning));
         });
     }
 
     [Test]
-    public void Another_version_loads_empty_keeps_a_copy_and_logs()
+    public async Task Failure_is_cached()
     {
-        File.WriteAllText(path, """{"Version":2,"Shows":[{"Id":"show-test","FeedUrl":"https://feeds.example/test.xml","Name":"Test Show","Author":"Tester","ArtworkUrl":"https://static.example/test.png"}]}""");
+        var (store, badPath) = NewStoreUnusable();
+        await store.GetSavedAsync();
 
-        var store = NewStore();
-        var saved = store.Saved;
+        Directory.CreateDirectory(Path.GetDirectoryName(badPath)!);
+        var saved = await store.GetSavedAsync();
 
         Assert.Multiple(() =>
         {
-            Assert.That(saved, Is.Empty, "a file of another version is not the shape this reads");
-            Assert.That(File.Exists(BadCopy()), Is.True);
-            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(CoreEvent.PodcastFavouritesReadFailed));
+            Assert.That(saved, Is.Empty, "the second call fails on the cached faulted init, even though the path is now usable");
+            Assert.That(LoggedEvents.Of(logger).Count(e => e.Id == CoreEvent.SavedPodcastsStoreFailed), Is.EqualTo(2),
+                "the faulted init task is reused, not retried against the now-usable path");
         });
     }
 
-    private FileSavedPodcastStore NewStore() => new(path, logger);
+    private SavedPodcastStore NewStore() => new(new SQLiteAsyncConnection(path), new DatabaseGate(), logger);
 
-    private string BadCopy() => Path.Combine(folder, "saved-podcasts.bad.json");
+    private (SavedPodcastStore store, string path) NewStoreUnusable()
+    {
+        var badPath = Path.Combine(Path.GetTempPath(), "no-such-dir", Guid.NewGuid().ToString(), "dab-radio.db3");
+        return (new(new SQLiteAsyncConnection(badPath), new DatabaseGate(), logger), badPath);
+    }
 }

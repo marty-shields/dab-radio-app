@@ -211,7 +211,7 @@ public class HomePageTests : ComponentTestBase
     {
         var bbc6 = SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6");
         Store.LastStation = Last;
-        SavedStations.Save(bbc6);
+        await SavedStations.SaveAsync(bbc6);
         var nav = Context.Services.GetRequiredService<NavigationManager>();
         var cut = Context.Render<HomePage>();
 
@@ -224,6 +224,23 @@ public class HomePageTests : ComponentTestBase
             Assert.That(Player.State, Is.EqualTo(PlayerState.Playing));
             Assert.That(Store.Saved, Is.EqualTo(bbc6), "the tune saves the station as the last one");
             Assert.That(nav.Uri, Does.EndWith("/"), "the tap stays on the Radio tab");
+        });
+    }
+
+    [Test]
+    public async Task Favourites_ShowsTheGroupWithoutATunedStation()
+    {
+        var bbc6 = SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6");
+        await SavedStations.SaveAsync(bbc6);
+        var cut = Context.Render<HomePage>();
+
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.Null, "no station is tuned");
+            Assert.That(cut.FindAll("[data-testid=home-idle-message]"), Is.Not.Empty);
+            Assert.That(cut.Find("[data-testid=station-uuid-bbc-6]"), Is.Not.Null, "the saved station still shows in the Favourites group");
         });
     }
 
@@ -246,10 +263,12 @@ public class HomePageTests : ComponentTestBase
         var cut = Context.Render<HomePage>();
 
         await cut.Find("[data-testid=favourite]").ClickAsync();
+        await WaitForRendererAsync();
 
+        var saved = await SavedStations.GetSavedAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(SavedStations.Saved, Is.EqualTo(new[] { Last }));
+            Assert.That(saved, Is.EqualTo(new[] { Last }));
             Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
         });
     }
@@ -258,15 +277,19 @@ public class HomePageTests : ComponentTestBase
     public async Task Star_Twice_UnsavesTheStation()
     {
         Store.LastStation = Last;
-        SavedStations.Save(Last);
+        await SavedStations.SaveAsync(Last);
         var cut = Context.Render<HomePage>();
+        // Wait for initial load
+        await WaitForRendererAsync();
         Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
 
         await cut.Find("[data-testid=favourite]").ClickAsync();
+        await WaitForRendererAsync();
 
+        var saved = await SavedStations.GetSavedAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(SavedStations.Saved, Is.Empty);
+            Assert.That(saved, Is.Empty);
             Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save station"));
         });
     }

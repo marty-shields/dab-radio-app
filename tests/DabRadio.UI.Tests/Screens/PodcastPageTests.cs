@@ -171,10 +171,11 @@ public class PodcastPageTests : ComponentTestBase
     }
 
     [Test]
-    public void Favourites_list_shows_the_saved_shows()
+    public async Task Favourites_list_shows_the_saved_shows()
     {
-        SavedPodcasts.Save(SampleData.PodcastShows[2]); // Software Unscripted, so the row is not the list's first.
+        await SavedPodcasts.SaveAsync(SampleData.PodcastShows[2]); // Software Unscripted, so the row is not the list's first.
         var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
 
         Assert.That(cut.Find("[data-testid=podcast-show-unscripted]").TextContent, Does.Contain("Software Unscripted"));
     }
@@ -186,10 +187,12 @@ public class PodcastPageTests : ComponentTestBase
         var cut = Context.Render<PodcastPage>();
 
         await cut.Find("[data-testid=favourite]").ClickAsync();
+        await WaitForRendererAsync();
 
+        var saved = await SavedPodcasts.GetSavedAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(SavedPodcasts.Saved, Is.EqualTo(new[] { Show }), "the show is looked up by the episode's show id");
+            Assert.That(saved, Is.EqualTo(new[] { Show }), "the show is looked up by the episode's show id");
             Assert.That(PodcastSearch.Lookups, Is.EqualTo(1));
             Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
         });
@@ -199,15 +202,18 @@ public class PodcastPageTests : ComponentTestBase
     public async Task Star_Twice_UnsavesTheShow()
     {
         Player.Show(Episode);
-        SavedPodcasts.Save(Show);
+        await SavedPodcasts.SaveAsync(Show);
         var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
         Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
 
         await cut.Find("[data-testid=favourite]").ClickAsync();
+        await WaitForRendererAsync();
 
+        var saved = await SavedPodcasts.GetSavedAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(SavedPodcasts.Saved, Is.Empty);
+            Assert.That(saved, Is.Empty);
             Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save show"));
             Assert.That(PodcastSearch.Lookups, Is.EqualTo(0), "unsaving needs no lookup");
         });
@@ -221,10 +227,12 @@ public class PodcastPageTests : ComponentTestBase
         var cut = Context.Render<PodcastPage>();
 
         await cut.Find("[data-testid=favourite]").ClickAsync();
+        await WaitForRendererAsync();
 
+        var saved = await SavedPodcasts.GetSavedAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(SavedPodcasts.Saved, Is.Empty);
+            Assert.That(saved, Is.Empty);
             Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(UiEvent.PodcastShowSaveFailed));
         });
     }
@@ -232,10 +240,11 @@ public class PodcastPageTests : ComponentTestBase
     [Test]
     public async Task FavouritesRow_TapOpensTheEpisodes()
     {
-        SavedPodcasts.Save(Show);
+        await SavedPodcasts.SaveAsync(Show);
         Player.Show(Episode);
         var nav = Context.Services.GetRequiredService<NavigationManager>();
         var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
 
         cut.Find("[data-testid=podcast-show-daily-build]").Click();
         await WaitForRendererAsync();
