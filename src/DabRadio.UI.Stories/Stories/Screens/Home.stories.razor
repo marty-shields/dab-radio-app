@@ -15,7 +15,8 @@
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
                 OnOpenStations="_ => { }"
-                OnOpenSettings="_ => { }" />
+                OnOpenSettings="_ => { }"
+                OnToggleFavourite="_ => { }" />
         </Template>
     </Story>
 
@@ -29,7 +30,8 @@
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
                 OnOpenStations="_ => { }"
-                OnOpenSettings="_ => { }" />
+                OnOpenSettings="_ => { }"
+                OnToggleFavourite="_ => { }" />
         </Template>
     </Story>
 
@@ -43,7 +45,8 @@
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
                 OnOpenStations="_ => { }"
-                OnOpenSettings="_ => { }" />
+                OnOpenSettings="_ => { }"
+                OnToggleFavourite="_ => { }" />
         </Template>
     </Story>
 
@@ -57,7 +60,8 @@
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
                 OnOpenStations="_ => { }"
-                OnOpenSettings="_ => { }" />
+                OnOpenSettings="_ => { }"
+                OnToggleFavourite="_ => { }" />
         </Template>
     </Story>
 
@@ -72,7 +76,24 @@
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
                 OnOpenStations="_ => { }"
-                OnOpenSettings="_ => { }" />
+                OnOpenSettings="_ => { }"
+                OnToggleFavourite="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Saved">
+        <Template>
+            <HomeView
+                Station="@SampleData.Stations[0]"
+                State="@Playing"
+                IsFavourite="true"
+                OnPlay="_ => { }"
+                OnStop="_ => { }"
+                OnPrevious="_ => { }"
+                OnNext="_ => { }"
+                OnOpenStations="_ => { }"
+                OnOpenSettings="_ => { }"
+                OnToggleFavourite="_ => { }" />
         </Template>
     </Story>
 

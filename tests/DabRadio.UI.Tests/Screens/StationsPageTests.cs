@@ -136,4 +136,18 @@ public class StationsPageTests : ComponentTestBase
 
         Assert.That(cut.Find("[data-testid=stations-empty-message]").TextContent, Is.EqualTo("No stations found"));
     }
+
+    [Test]
+    public void Saved_stations_appear_under_a_Favourites_group()
+    {
+        SavedStations.Save(SampleData.Stations.First(s => s.StationUuid == "uuid-capital"));
+        var cut = Context.Render<StationsPage>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll(".section .header span.title").Select(header => header.TextContent),
+                Is.EqualTo(new[] { "Favourites", "B", "K", "L" }), "The page passes the saved stations to the view, which groups them first.");
+            Assert.That(cut.FindAll("[data-testid=station-uuid-capital]"), Has.Count.EqualTo(1));
+        });
+    }
 }

@@ -3,6 +3,7 @@ using DabRadio.Core.Services;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
 using Microsoft.AspNetCore.Components;
+using Shields.UI.Components.Actions;
 
 namespace DabRadio.UI.Tests.Screens;
 
@@ -64,4 +65,62 @@ public class HomeViewTests : ComponentTestBase
 
         Assert.That(played, Is.EqualTo(Station));
     }
+
+    [Test]
+    public void Favourite_Unsaved_ShowsTheOutlineStarAndSaveLabel()
+    {
+        var cut = Context.Render<HomeView>(p => p
+            .Add(x => x.Station, Station)
+            .Add(x => x.State, PlayerState.Playing));
+        var outline = Context.Render<IconButton>(p => p.Add(x => x.Icon, IconName.Star));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save station"));
+            Assert.That(StarPath(cut), Is.EqualTo(StarPath(outline)), "the kit's outline star, IconName.Star");
+        });
+    }
+
+    [Test]
+    public void Favourite_Saved_ShowsTheFilledStarAndSavedLabel()
+    {
+        var cut = Context.Render<HomeView>(p => p
+            .Add(x => x.Station, Station)
+            .Add(x => x.State, PlayerState.Playing)
+            .Add(x => x.IsFavourite, true));
+        var filled = Context.Render<IconButton>(p => p.Add(x => x.Icon, IconName.StarFilled));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
+            Assert.That(StarPath(cut), Is.EqualTo(StarPath(filled)), "the kit's filled star, IconName.StarFilled");
+        });
+    }
+
+    [Test]
+    public async Task Favourite_Tap_RaisesOnToggleFavourite()
+    {
+        var toggles = 0;
+        var cut = Context.Render<HomeView>(p => p
+            .Add(x => x.Station, Station)
+            .Add(x => x.State, PlayerState.Playing)
+            .Add(x => x.OnToggleFavourite, EventCallback.Factory.Create(this, () => toggles++)));
+
+        await cut.Find("[data-testid=favourite]").ClickAsync();
+
+        Assert.That(toggles, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Idle_ShowsNoStar()
+    {
+        var cut = Context.Render<HomeView>(p => p.Add(x => x.State, PlayerState.Stopped));
+
+        Assert.That(cut.FindAll("[data-testid=favourite]"), Is.Empty, "the star belongs to the tuned station's card");
+    }
+
+    private static string? StarPath(IRenderedComponent<HomeView> cut) =>
+        cut.Find("[data-testid=favourite] svg path").GetAttribute("d");
+
+    private static string? StarPath(IRenderedComponent<IconButton> icon) => icon.Find("svg path").GetAttribute("d");
 }

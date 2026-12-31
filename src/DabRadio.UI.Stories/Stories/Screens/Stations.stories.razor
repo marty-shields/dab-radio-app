@@ -18,6 +18,19 @@
         </Template>
     </Story>
 
+    <Story Name="Favourites">
+        <Template>
+            <StationsView
+                Stations="@SampleData.Stations"
+                Saved="@Favourites"
+                Search="@string.Empty"
+                OnSearchChanged="_ => { }"
+                OnPick="_ => { }"
+                OnBack="_ => { }"
+                OnRetry="_ => { }" />
+        </Template>
+    </Story>
+
     <Story Name="Searching">
         <Template>
             <StationsView
@@ -80,4 +93,11 @@
 
 @code {
     private static readonly IReadOnlyList<Station> NoStations = Array.Empty<Station>();
+
+    /// <summary>Two saved stations: one from the middle of the list and one from near its end, so the group's order is not the list's.</summary>
+    private static readonly IReadOnlyList<Station> Favourites =
+    [
+        SampleData.Stations.First(s => s.StationUuid == "uuid-capital"),
+        SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6"),
+    ];
 }

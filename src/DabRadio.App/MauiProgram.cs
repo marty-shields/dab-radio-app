@@ -22,6 +22,9 @@ public static class MauiProgram
         builder.Services.AddCore(Path.Combine(FileSystem.AppDataDirectory, "stations.json"));
         builder.Services.AddUi();
         builder.Services.AddSingleton<ILastStationStore, PreferencesLastStationStore>();
+        builder.Services.AddSingleton<ISavedStationStore>(sp => new FileSavedStationStore(
+            Path.Combine(FileSystem.AppDataDirectory, "favourites.json"),
+            sp.GetRequiredService<ILogger<FileSavedStationStore>>()));
         builder.Services.AddSingleton<Media3StationPlayer>();
         builder.Services.AddSingleton<IStationPlayer>(sp => sp.GetRequiredService<Media3StationPlayer>());
         builder.Services.AddSingleton<IAppVersion, AppVersion>();

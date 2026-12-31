@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DabRadio.UI.Tests.Screens;
 
-/// <summary>Home shows the tuned station: restored paused on a cold start, and playing, stopped or buffering while the player runs.</summary>
+/// <summary>Home shows the tuned station: restored paused on a cold start, and playing, stopped or buffering while the player runs; its star saves it and the card shows the live record over the snapshot.</summary>
 public class HomePageTests : ComponentTestBase
 {
     private static readonly Station Last = SampleData.Stations[0]; // BBC Radio 4, first in the alphabetical list.
@@ -159,6 +159,61 @@ public class HomePageTests : ComponentTestBase
         await WaitForRendererAsync();
 
         Assert.That(nav.Uri, Does.EndWith("/settings"));
+    }
+
+    [Test]
+    public async Task Star_SavesTheTunedStationAndFillsTheStar()
+    {
+        Store.LastStation = Last;
+        var cut = Context.Render<HomePage>();
+
+        await cut.Find("[data-testid=favourite]").ClickAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SavedStations.Saved, Is.EqualTo(new[] { Last }));
+            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
+        });
+    }
+
+    [Test]
+    public async Task Star_Twice_UnsavesTheStation()
+    {
+        Store.LastStation = Last;
+        SavedStations.Save(Last);
+        var cut = Context.Render<HomePage>();
+        Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
+
+        await cut.Find("[data-testid=favourite]").ClickAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SavedStations.Saved, Is.Empty);
+            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save station"));
+        });
+    }
+
+    [Test]
+    public async Task Shows_the_live_record_when_the_list_holds_the_uuid()
+    {
+        Store.LastStation = Last with { Name = "BBC Radio 4 (saved)" };
+        Cache.Stations = [.. SampleData.Stations];
+        var cut = Context.Render<HomePage>();
+
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=station-name]").TextContent, Is.EqualTo(Last.Name), "the live record wins over the stale snapshot");
+    }
+
+    [Test]
+    public async Task Shows_the_saved_snapshot_when_the_list_lacks_the_uuid()
+    {
+        Store.LastStation = Last with { StationUuid = "uuid-gone", Name = "Gone FM" };
+        var cut = Context.Render<HomePage>();
+
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=station-name]").TextContent, Is.EqualTo("Gone FM"));
     }
 
     [Test]

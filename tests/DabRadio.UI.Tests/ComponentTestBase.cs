@@ -9,8 +9,8 @@ namespace DabRadio.UI.Tests;
 
 /// <summary>
 /// Creates a fresh bUnit context for each test with the UI's services (<see cref="UiServiceCollectionExtensions.AddUi"/>),
-/// a <see cref="FakeTimeProvider"/> that never moves, a <see cref="FakeStationPlayer"/>, a <see cref="FakeStationCache"/>
-/// and a <see cref="FakeLastStationStore"/>, all of which tests may replace or set up.
+/// a <see cref="FakeTimeProvider"/> that never moves, a <see cref="FakeStationPlayer"/>, a <see cref="FakeStationCache"/>,
+/// a <see cref="FakeLastStationStore"/> and a <see cref="SampleSavedStationStore"/>, all of which tests may replace or set up.
 /// </summary>
 public abstract class ComponentTestBase
 {
@@ -25,6 +25,9 @@ public abstract class ComponentTestBase
     /// <summary>The last-station store the rendered pages use; holds nothing unless a test sets <see cref="FakeLastStationStore.LastStation"/>.</summary>
     protected FakeLastStationStore Store { get; private set; } = null!;
 
+    /// <summary>The saved-stations store the rendered pages use; empty unless a test saves into it.</summary>
+    protected SampleSavedStationStore SavedStations { get; private set; } = null!;
+
     [SetUp]
     public void CreateContext()
     {
@@ -32,11 +35,13 @@ public abstract class ComponentTestBase
         Player = new FakeStationPlayer();
         Cache = new FakeStationCache();
         Store = new FakeLastStationStore();
+        SavedStations = new SampleSavedStationStore();
         Context.Services.AddUi();
         Context.Services.AddSingleton<TimeProvider>(new FakeTimeProvider());
         Context.Services.AddSingleton<IStationPlayer>(Player);
         Context.Services.AddSingleton<IStationCache>(Cache);
         Context.Services.AddSingleton<ILastStationStore>(Store);
+        Context.Services.AddSingleton<ISavedStationStore>(SavedStations);
         Context.Services.AddSingleton<IAppVersion>(new SampleAppVersion());
     }
 

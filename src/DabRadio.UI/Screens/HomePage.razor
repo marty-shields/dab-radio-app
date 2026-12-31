@@ -3,14 +3,19 @@
 @inject IStationPlayer Player
 @inject IStationCache Cache
 @inject ILastStationStore Store
+@inject ISavedStationStore Saved
 @inject NavigationManager Nav
 
-<HomeView Station="@Player.Current" State="@Player.State" ErrorReason="@Player.ErrorReason"
-          OnPlay="@Play" OnStop="@Stop"
+<HomeView Station="@Current" IsFavourite="@IsFavourite" State="@Player.State" ErrorReason="@Player.ErrorReason"
+          OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavourite"
           OnPrevious="() => StepAsync(-1)" OnNext="() => StepAsync(1)"
           OnOpenStations="@(() => Nav.NavigateTo("/stations"))" OnOpenSettings="@(() => Nav.NavigateTo("/settings"))" />
 
 @code {
+    /// <summary>The station list read in the background, so the card can show a saved station's live record when the list holds its uuid.</summary>
+    private IReadOnlyList<Station> live = [];
+    private bool disposed;
+
     /// <summary>A cold start restores the last tuned station paused, never autoplaying.</summary>
     protected override void OnInitialized()
     {
@@ -21,12 +26,56 @@
         Player.StateChanged += OnStateChanged;
     }
 
+    /// <summary>The live list loads after the first render, so the card shows the tuned station at once from its snapshot.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Player.Current is not null)
+        {
+            await LoadLiveAsync();
+        }
+    }
+
     public void Dispose()
     {
+        disposed = true;
         Player.StateChanged -= OnStateChanged;
     }
 
     void IDisposable.Dispose() => Dispose();
+
+    /// <summary>The tuned station: its live record when the list holds its uuid, else the restored or saved snapshot.</summary>
+    private Station? Current => Player.Current is { } current
+        ? live.FirstOrDefault(s => s.StationUuid == current.StationUuid) ?? current
+        : null;
+
+    private bool IsFavourite => Player.Current is { } current && Saved.Saved.Any(s => s.StationUuid == current.StationUuid);
+
+    private void ToggleFavourite()
+    {
+        if (Player.Current is not { } current)
+        {
+            return;
+        }
+
+        if (IsFavourite)
+        {
+            Saved.Remove(current);
+        }
+        else
+        {
+            Saved.Save(current);
+        }
+    }
+
+    private async Task LoadLiveAsync()
+    {
+        var result = await Cache.LoadAsync();
+        if (result is IReadOnlyList<Station> stations && !disposed)
+        {
+            live = stations;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
 
     private void OnStateChanged() => InvokeAsync(StateHasChanged);
 
