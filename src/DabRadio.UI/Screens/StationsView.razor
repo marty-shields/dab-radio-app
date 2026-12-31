@@ -14,16 +14,18 @@
         {
             <LoadFailed Message="Couldn't load the station list" OnRetry="OnRetry" RetryVariant="ButtonVariant.Secondary" TestId="stations-failed" />
         }
-        else if (Shown.Count == 0)
+        else if (Sections.Count == 0)
         {
-            <EmptyState Message="@(string.IsNullOrWhiteSpace(Search) ? "No stations found" : "No stations match")" Hint="Pull down to refresh the list" TestId="stations-empty" />
+            <EmptyState Message="@(string.IsNullOrWhiteSpace(Search) ? "No stations found" : "No stations match")"
+                        Hint="@(string.IsNullOrWhiteSpace(Search) ? "Pull down to refresh the list" : null)"
+                        TestId="stations-empty" />
         }
         else
         {
             @foreach (var section in Sections)
             {
                 <div class="section">
-                    <SectionHeader Title="@section.Letter" />
+                    <SectionHeader Title="@section.Title" />
                     @foreach (var station in section.Stations)
                     {
                         <ListRow Text="@station.Name" Detail="@station.Details" TestId="@($"station-{station.StationUuid}")" OnClick="() => OnPick.InvokeAsync(station)" />
@@ -39,6 +41,10 @@
     /// <summary>The whole station list, alphabetical by name.</summary>
     [Parameter]
     public IReadOnlyList<Station> Stations { get; set; } = [];
+
+    /// <summary>The saved favourites, shown as the first group; their live records come from <see cref="Stations"/> when the list holds the uuid.</summary>
+    [Parameter]
+    public IReadOnlyList<Station> Saved { get; set; } = [];
 
     /// <summary>The search text typed into the toolbar field.</summary>
     [Parameter]
@@ -72,13 +78,35 @@
     [Parameter]
     public EventCallback<Station> OnPick { get; set; }
 
-    /// <summary>The stations matching the search text.</summary>
-    private IReadOnlyList<Station> Shown =>
-        string.IsNullOrWhiteSpace(Search) ? Stations : Stations.Where(station => station.Name.Contains(Search, StringComparison.OrdinalIgnoreCase)).ToList();
+    /// <summary>The sections shown: Favourites first when anything matches the search, then the unsaved stations under their first letter; empty groups are left out.</summary>
+    private IReadOnlyList<Section> Sections
+    {
+        get
+        {
+            var sections = new List<Section>();
+            var favourites = Saved.Select(Merge).Where(MatchesSearch).OrderBy(station => station.Name, StringComparer.Ordinal).ToList();
+            if (favourites.Count > 0)
+            {
+                sections.Add(new Section("Favourites", favourites));
+            }
 
-    /// <summary>The shown stations grouped under their first letter, in list order.</summary>
-    private IReadOnlyList<Section> Sections =>
-        [.. Shown.GroupBy(station => LetterOf(station.Name)).Select(group => new Section(group.Key, [.. group]))];
+            var savedUuids = Saved.Select(station => station.StationUuid).ToHashSet();
+            foreach (var group in Stations.Where(station => !savedUuids.Contains(station.StationUuid))
+                         .Where(MatchesSearch)
+                         .GroupBy(station => LetterOf(station.Name)))
+            {
+                sections.Add(new Section(group.Key, [.. group]));
+            }
+
+            return sections;
+        }
+    }
+
+    /// <summary>A saved station's live record when the list holds its uuid, else the saved snapshot.</summary>
+    private Station Merge(Station saved) => Stations.FirstOrDefault(s => s.StationUuid == saved.StationUuid) ?? saved;
+
+    private bool MatchesSearch(Station station) =>
+        string.IsNullOrWhiteSpace(Search) || station.Name.Contains(Search, StringComparison.OrdinalIgnoreCase);
 
     private static string LetterOf(string name)
     {
@@ -86,5 +114,5 @@
         return letter is >= 'A' and <= 'Z' ? letter.ToString() : "#";
     }
 
-    private sealed record Section(string Letter, IReadOnlyList<Station> Stations);
+    private sealed record Section(string Title, IReadOnlyList<Station> Stations);
 }

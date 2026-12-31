@@ -211,7 +211,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                 // stream URL the list cached still works; fall back to it rather than failing playback.
                 if (IsAbsoluteHttpUrl(station.StreamUrl))
                 {
-                    Log.LogStreamResolveFallback(logger, station.StationUuid, resolved is ReadFailed resolveFailed ? resolveFailed.Reason ?? "Unknown error" : "Unknown error");
+                    Log.LogStreamResolveFallback(logger, resolved is ReadFailed resolveFailed ? resolveFailed.Reason ?? "Unknown error" : "Unknown error", station.StationUuid);
                     StartPlayback(player, station, station.StreamUrl);
                     return;
                 }

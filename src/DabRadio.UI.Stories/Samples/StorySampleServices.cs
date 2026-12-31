@@ -11,5 +11,6 @@ public static class StorySampleServices
         .AddSingleton<IStationCache, SampleStationCache>()
         .AddSingleton<IStationPlayer, FakeStationPlayer>()
         .AddSingleton<ILastStationStore, SampleLastStationStore>()
+        .AddSingleton<ISavedStationStore, SampleSavedStationStore>()
         .AddSingleton<IAppVersion, SampleAppVersion>();
 }

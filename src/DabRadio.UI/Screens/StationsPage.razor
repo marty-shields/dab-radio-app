@@ -3,10 +3,11 @@
 @inject IStationCache Cache
 @inject IStationPlayer Player
 @inject ILastStationStore Store
+@inject ISavedStationStore Favourites
 @inject NavigationManager Nav
 @inject ILogger<StationsPage> Logger
 
-<StationsView Stations="@stations" Search="@search" Loading="@loading" Failed="@failed"
+<StationsView Stations="@stations" Saved="@Favourites.Saved" Search="@search" Loading="@loading" Failed="@failed"
               OnSearchChanged="@OnSearchChanged" OnRetry="@LoadAsync" OnRefresh="@RefreshAsync"
               OnBack="@(() => Nav.NavigateTo("/"))" OnPick="@Pick" />
 

@@ -12,6 +12,12 @@
         else
         {
             <Card TestId="now-playing">
+                <div class="favourite-row">
+                    <IconButton Icon="@(IsFavourite ? IconName.StarFilled : IconName.Star)"
+                                AriaLabel="@(IsFavourite ? "Saved" : "Save station")"
+                                TestId="favourite"
+                                OnClick="OnToggleFavourite" />
+                </div>
                 <div class="playing">
                     @if (Station.Favicon is { Length: > 0 } artwork)
                     {
@@ -69,6 +75,10 @@
     [Parameter]
     public PlayerState State { get; set; }
 
+    /// <summary>True when the tuned station is saved as a favourite; the star shows filled.</summary>
+    [Parameter]
+    public bool IsFavourite { get; set; }
+
     /// <summary>Error reason when failed.</summary>
     [Parameter]
     public string? ErrorReason { get; set; }
@@ -76,6 +86,10 @@
     /// <summary>Raised when Play is tapped; carries the tuned station.</summary>
     [Parameter]
     public EventCallback<Station> OnPlay { get; set; }
+
+    /// <summary>Raised when the star is tapped; toggles the tuned station's saved state.</summary>
+    [Parameter]
+    public EventCallback OnToggleFavourite { get; set; }
 
     /// <summary>Raised when Stop is tapped.</summary>
     [Parameter]

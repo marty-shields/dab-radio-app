@@ -6,6 +6,13 @@
     min-height: 100%;
 }
 
+/* The wireframe's star row: the favourite control sits at the card's top-right, above the station's name. */
+.favourite-row {
+    display: flex;
+    justify-content: flex-end;
+    width: 100%;
+}
+
 .playing {
     display: flex;
     flex-direction: column;

@@ -22,5 +22,7 @@ public class CoreEventTests
             [CoreEvent.CacheServed] = 1101,
             [CoreEvent.CacheStored] = 1102,
             [CoreEvent.CacheFailed] = 1103,
+            [CoreEvent.FavouritesReadFailed] = 1201,
+            [CoreEvent.FavouritesWriteFailed] = 1202,
         }));
 }

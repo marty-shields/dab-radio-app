@@ -21,7 +21,7 @@ public sealed class SeedSteps(Native native, WebView web)
     private const string StreamUrl = "http://10.0.2.2:8765/silence.wav";
 
     /// <summary>Two seeded stations; the first is the one a scenario picks and plays.</summary>
-    private static readonly (string Uuid, string Name)[] Seeded =
+    internal static readonly (string Uuid, string Name)[] Seeded =
     [
         ("e2e-0000-0000-0000-000000000001", "E2E Test FM"),
         ("e2e-0000-0000-0000-000000000002", "E2E Test FM Two"),
@@ -39,6 +39,16 @@ public sealed class SeedSteps(Native native, WebView web)
                 <string name="last-station">{{SecurityElement.Escape(JsonSerializer.Serialize(Station(Seeded[0])))}}</string>
             </map>
             """);
+        AppiumSetup.Adb.Shell("am", "force-stop", package);
+        native.Launch();
+    }
+
+    /// <summary>Seeds only the station list, so Home starts empty and the scenario tunes a station itself.</summary>
+    [Given(@"^the device holds a seeded station list$")]
+    public void SeedStationList()
+    {
+        var package = AppiumSetup.App.Package;
+        Write(package, "files/stations.json", JsonSerializer.Serialize(new { FetchedAt = DateTimeOffset.UtcNow, Stations = Seeded.Select(Station) }));
         AppiumSetup.Adb.Shell("am", "force-stop", package);
         native.Launch();
     }

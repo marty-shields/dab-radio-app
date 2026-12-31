@@ -52,6 +52,7 @@ The scenarios that need them:
 - **Upgrade** (`@upgrade`): the Debug app in `upgrade-e2e.yml` and the Release app in `release-e2e.yml`. `UpgradeSeed.feature` carries `@upgrade-seed` and `Upgrade.feature` carries `@upgrade`; see [The upgrade check](#the-upgrade-check).
 - **Backup**: DAB Radio's backup and device-transfer rules exclude every domain — the app keeps nothing worth restoring — so there is no `@backup` scenario; `AndroidManifestTests` checks the rules.
 - **Playback**: the Playback feature seeds the device with a station list and a last station (so it never waits on radio-browser.info), picks the first station and asserts the home card reaches playing state, or the error card in the regression scenario. The seeded stations stream silence that `e2e-run.sh` serves from the host loopback — the emulator reaches it as `10.0.2.2` — so a scenario depends on neither a stream host nor its DNS; run them on an emulator.
+- **Favourites**: the Favourites feature seeds the device with a station list and no last station (so it never waits on radio-browser.info, and Home starts empty), picks the first station, stars it and asserts Stations lists it under "Favourites" and leaves it out of its letter group, then un-stars it and checks the group is gone; run them on an emulator.
 
 ## The upgrade check
 `upgrade-e2e.sh <previous apk> <tries>` runs it in two halves, so this commit's steps never drive the last release's screens. A change to a screen's selectors can't fail it.
