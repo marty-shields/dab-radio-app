@@ -11,7 +11,8 @@ namespace DabRadio.E2E.Tests.Steps;
 /// Puts the app's on-disk data — the day's station list and the last tuned station — on the device through run-as
 /// before the app next runs, so a scenario never waits on radio-browser.info: on a cold emulator its first fetch can
 /// die in DNS and fail the scenario before playback begins. The shapes are the app's own: files/stations.json, and
-/// the default preferences file MAUI's Preferences reads.
+/// the default preferences file MAUI's Preferences reads. A Release build is not debuggable, so where run-as refuses
+/// the seed falls back to adb root and hands the file to the app (WriteAsRoot).
 /// </summary>
 [Binding]
 public sealed class SeedSteps(Native native, WebView web)
@@ -57,6 +58,41 @@ public sealed class SeedSteps(Native native, WebView web)
         var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(content));
         // The quotes keep the pipe inside run-as: adb shell joins its arguments with spaces and the device's shell
         // parses them again, so an unquoted command would run its tail as the shell user, not the app.
-        AppiumSetup.Adb.Shell("run-as", package, "sh", "-c", $"'printf %s {base64} | base64 -d > /data/data/{package}/{path}'");
+        try
+        {
+            AppiumSetup.Adb.Shell("run-as", package, "sh", "-c", $"'printf %s {base64} | base64 -d > /data/data/{package}/{path}'");
+        }
+        catch (InvalidOperationException e) when (e.Message.Contains("not debuggable"))
+        {
+            WriteAsRoot(package, path, base64);
+        }
+    }
+
+    /// <summary>
+    /// A Release build is not debuggable, so run-as refuses it — the release upgrade check seeds a Release package.
+    /// The CI image is AOSP, which is userdebug, so adbd can restart as root; the file is then chowned to the app's
+    /// uid and relabelled, or the app cannot read what root wrote.
+    /// </summary>
+    private static void WriteAsRoot(string package, string path, string base64)
+    {
+        // The adbd restart right after boot can close the root handshake; a second try lands once it settles.
+        for (var attempt = 0; ; attempt++)
+        {
+            if (AppiumSetup.Adb.TryRun(out var rootOutput, "root"))
+            {
+                break;
+            }
+
+            if (attempt == 2)
+            {
+                throw new InvalidOperationException($"adb root failed after 3 tries: {rootOutput}");
+            }
+
+            Thread.Sleep(1000);
+        }
+
+        AppiumSetup.Adb.Run("wait-for-device");
+        var target = $"/data/data/{package}/{path}";
+        AppiumSetup.Adb.Shell("sh", "-c", $"'printf %s {base64} | base64 -d > {target} && chown $(stat -c %u /data/data/{package}) {target} && restorecon {target}'");
     }
 }
