@@ -34,11 +34,11 @@ Listeners want the stations they love back in one tap. The single concept is "sa
 
 ## Requirements
 1. `ISavedStationStore` in `src/DabRadio.Core/Services/`: `IReadOnlyList<Station> Saved { get; }`, `void Save(Station station)`, `void Remove(Station station)`; idempotent save; remove of an unsaved station is a no-op.
-2. `FileSavedStationStore` in `src/DabRadio.App/Services/`: JSON file `favourites.json` in `FileSystem.AppDataDirectory` with `{ "version": 1, "stations": [...] }`; writes go to a temp file then move (atomic); a missing, unreadable or corrupt file yields an empty list, keeps a copy as `favourites.bad.json`, and logs a line.
+2. `FileSavedStationStore` in `src/DabRadio.Core/Services/` (moved from the App's Services as built: the `Core.Tests` seam cannot reference the MAUI App project): JSON file `favourites.json` in `FileSystem.AppDataDirectory` with `{ "version": 1, "stations": [...] }`; writes go to a temp file then move (atomic); a missing, unreadable or corrupt file yields an empty list, keeps a copy as `favourites.bad.json`, and logs a line.
 3. `MauiProgram` registers `FileSavedStationStore` as `ISavedStationStore`; `DabRadio.UI.Stories/Samples/` gains an in-memory sample store for stories.
 4. `HomeView` shows a star `IconButton` (kit `Star` outline when unsaved, `StarFilled` when saved, TestId `favourite`) on the tuned station's card; tapping toggles saved state for that station; the star is absent in the empty (no station) state.
 5. `StationsView` shows a "Favourites" `SectionHeader` group first with the saved stations (alphabetical), then the letter `SectionHeader`s for the stations that are not saved; saved stations are excluded from the letter groups.
-6. A search query filters inside the groups (Favourites matches first); groups left with no match are hidden; when nothing matches anywhere the screen shows the kit `EmptyState` "No stations match" with the hint "Try another word." (TestId `stations-empty`, reusing the existing no-results state).
+6. A search query filters inside the groups (Favourites matches first); groups left with no match are hidden; when nothing matches anywhere the screen shows the kit `EmptyState` "No stations match" with no hint (owner decision: title only) (TestId `stations-empty`, reusing the existing no-results state).
 7. With zero saved stations the Favourites group is not rendered at all and the screen is today's letter list; no empty-state placeholder for the empty group.
 8. Resilience: saved entries are keyed by `StationUuid`; when the fresh station list contains the uuid, the Home card and the Favourites group show the live record (name, details, favicon), otherwise the saved snapshot; a saved station missing from the live list keeps its entry and playing it goes through plan 03's retry/error path.
 9. UI copy uses "Favourites" (British spelling) everywhere; no "Favorites" string is introduced.
@@ -84,12 +84,12 @@ Production files expected to change: ~10 (store interface + impl + sample, DI, h
 - Home, idle: unchanged, no star.
 - Stations, nothing saved: unchanged letter list (search, letter sections, rows).
 - Stations, with saved stations: "Favourites" `SectionHeader` first with the saved rows alphabetical, then the letter `SectionHeader`s for the remainder.
-- Stations, with a query: groups narrowed to matches, Favourites first; groups without a match hidden; nothing matching shows `EmptyState` "No stations match" / "Try another word.".
+- Stations, with a query: groups narrowed to matches, Favourites first; groups without a match hidden; nothing matching shows `EmptyState` "No stations match", title only (owner decision, no hint).
 - Notification/lock screen: unchanged by this plan.
 
 ## Open questions
 - E2E stability against the live radio-browser list: recommended default — search "BBC Radio 1", take the first row, 30 s waits; the scenario fails if radio-browser.info is unreachable, accepted because CI has network and the existing E2E already depends on the app's live list load.
-- Zero-match copy: recommended default "No stations match" with hint "Try another word.", mirroring the calorie tracker's "No foods match" / "Try another word."
+- Zero-match copy: owner decided the title "No stations match" only, no hint (the recommended default with hint "Try another word." was superseded by that decision).
 
 ## Done means
 - Tapping the Home star saves the tuned station: it appears under the Favourites group and leaves its letter group; un-starring returns it to the letters.

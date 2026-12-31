@@ -88,6 +88,22 @@ public class SavedStationStoreTests
     }
 
     [Test]
+    public void Failed_temporary_write_leaves_the_previous_file_whole()
+    {
+        var store = NewStore();
+        store.Save(Test);
+
+        Directory.CreateDirectory(path + ".tmp"); // The temp path is now a directory, so the next write to it fails.
+        store.Save(Test with { Name = "Test FM HD" });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.ReadAllText(path), Does.Not.Contain("Test FM HD"), "the failed write left the first save untouched");
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(CoreEvent.FavouritesWriteFailed));
+        });
+    }
+
+    [Test]
     public void Missing_file_loads_empty()
     {
         var store = NewStore();

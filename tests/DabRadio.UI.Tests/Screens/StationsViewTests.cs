@@ -48,6 +48,19 @@ public class StationsViewTests : ComponentTestBase
     }
 
     [Test]
+    public void Favourites_matches_first_under_a_query()
+    {
+        var cut = Render(Saved: [Bbc4], Search: "bbc");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Titles(cut), Is.EqualTo(new[] { "Favourites", "B" }), "The saved match keeps Favourites first; only the B stations still match, so C, K and L hide.");
+            Assert.That(RowNames(cut, "Favourites"), Is.EqualTo(new[] { "BBC Radio 4" }));
+            Assert.That(RowNames(cut, "B"), Is.EqualTo(new[] { "BBC Radio 6 Music" }), "The saved station is excluded from its letter group.");
+        });
+    }
+
+    [Test]
     public void Zero_match_shows_the_empty_state_without_a_hint()
     {
         var cut = Render(Saved: [Capital], Search: "zzz");
@@ -55,7 +68,7 @@ public class StationsViewTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("[data-testid=stations-empty-message]").TextContent, Is.EqualTo("No stations match"));
-            Assert.That(cut.Markup, Does.Not.Contain("Pull down to refresh"), "A query that matches nothing gets the title only, as the wireframe asks.");
+            Assert.That(cut.Markup, Does.Not.Contain("Pull down to refresh"), "The owner decided the zero-match state shows the title only, no hint.");
         });
     }
 
