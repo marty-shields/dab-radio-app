@@ -23,15 +23,20 @@
     private IReadOnlyList<EpisodeProgressRecord> progress = [];
     private bool loading = true;
     private bool failed;
+    private IReadOnlyList<PodcastShow> saved = [];
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        saved = await Saved.GetSavedAsync();
+        await LoadAsync();
+    }
 
     /// <summary>Resolves the show — the saved record when it is saved, else an iTunes lookup — then fetches its feed.</summary>
     private async Task LoadAsync()
     {
         loading = true;
         failed = false;
-        show ??= Saved.Saved.FirstOrDefault(s => s.Id == ShowId);
+        show ??= saved.FirstOrDefault(s => s.Id == ShowId);
         if (show is null)
         {
             var lookup = await Search.GetShowAsync(ShowId);

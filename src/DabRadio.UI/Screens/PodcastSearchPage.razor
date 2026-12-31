@@ -5,18 +5,24 @@
 @inject NavigationManager Nav
 @inject ILogger<PodcastSearchPage> Logger
 
-<PodcastSearchView Favourites="@Saved.Saved" Results="@results" Search="@search" Loading="@loading" Failed="@failed"
+<PodcastSearchView Favourites="@saved" Results="@results" Search="@search" Loading="@loading" Failed="@failed"
                    OnSearchChanged="@OnSearchChanged" OnRetry="@RetryAsync"
                    OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick" />
 
 @code {
     private IReadOnlyList<PodcastShow> results = [];
+    private IReadOnlyList<PodcastShow> saved = [];
     private string search = "";
     private bool loading;
     private bool failed;
 
     /// <summary>Bumped on every search so a slow answer for an older query cannot overwrite a newer one.</summary>
     private int generation;
+
+    protected override async Task OnInitializedAsync()
+    {
+        saved = await Saved.GetSavedAsync();
+    }
 
     private void OnSearchChanged(string value)
     {

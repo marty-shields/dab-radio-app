@@ -25,6 +25,8 @@ public static class CoreServiceCollectionExtensions
             .AddSingleton<IPodcastFeedClient, RssPodcastFeedClient>()
             .AddSingleton<DatabaseGate>()
             .AddSingleton<IEpisodeProgressStore>(sp => EpisodeProgressStore.Create(sp, databasePath))
+            .AddSingleton<ISavedStationStore>(sp => SavedStationStore.Create(sp, databasePath))
+            .AddSingleton<ISavedPodcastStore>(sp => SavedPodcastStore.Create(sp, databasePath))
             .AddSingleton<EpisodeProgressTracker>();
         return services;
     }

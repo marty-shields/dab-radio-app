@@ -10,8 +10,8 @@
 @inject ILogger<PodcastPage> Logger
 
 <PodcastView Episode="@Player.CurrentEpisode" IsFavourite="@IsFavourite" IsWatched="@watched" State="@Player.State" ErrorReason="@Player.ErrorReason"
-             Favourites="@Saved.Saved"
-             OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavourite" OnMarkWatched="@MarkWatched"
+             Favourites="@saved"
+             OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavouriteAsync" OnMarkWatched="@MarkWatched"
              OnOpenShow="@OpenShow"
              OnOpenSettings="@(() => Nav.NavigateTo("/settings"))"
              OnAdd="@(() => Nav.NavigateTo("/podcasts/search"))" OnNavigate="@OnNavigateTab" />
@@ -19,11 +19,13 @@
 @code {
     private bool disposed;
     private bool watched;
+    private IReadOnlyList<PodcastShow> saved = [];
 
     /// <summary>A cold start restores the most recent in-progress episode paused, never autoplaying, and only when
     /// neither kind of media holds the player — the guard never takes the player from a tuned or running stream.</summary>
     protected override async Task OnInitializedAsync()
     {
+        saved = await Saved.GetSavedAsync();
         if (Player.Current is null && Player.CurrentEpisode is null)
         {
             var last = await Progress.LastInProgressAsync();
@@ -45,35 +47,40 @@
 
     void IDisposable.Dispose() => Dispose();
 
-    private bool IsFavourite => Player.CurrentEpisode is { } episode && Saved.Saved.Any(s => s.Id == episode.ShowId);
+    private bool IsFavourite => Player.CurrentEpisode is { } episode && saved.Any(s => s.Id == episode.ShowId);
 
     /// <summary>Reads the playing episode's watched flag from the store, so the check shows or hides with it.</summary>
     private async Task RefreshWatchedAsync() =>
         watched = Player.CurrentEpisode is { } episode && await Progress.GetAsync(episode.Id) is { Watched: true };
 
     /// <summary>Saves the playing episode's show, looked up when its record is not at hand; a failed lookup only logs.</summary>
-    private async Task ToggleFavourite()
+    private async Task ToggleFavouriteAsync()
     {
         if (Player.CurrentEpisode is not { } episode)
         {
             return;
         }
 
-        if (Saved.Saved.FirstOrDefault(s => s.Id == episode.ShowId) is { } saved)
+        if (saved.FirstOrDefault(s => s.Id == episode.ShowId) is { } existing)
         {
-            Saved.Remove(saved);
-            return;
+            await Saved.RemoveAsync(existing);
+        }
+        else
+        {
+            var result = await Search.GetShowAsync(episode.ShowId);
+            if (result is PodcastShow show)
+            {
+                await Saved.SaveAsync(show);
+            }
+            else if (!disposed)
+            {
+                Log.ShowSaveFailed(Logger);
+                return;
+            }
         }
 
-        var result = await Search.GetShowAsync(episode.ShowId);
-        if (result is PodcastShow show)
-        {
-            Saved.Save(show);
-        }
-        else if (!disposed)
-        {
-            Log.ShowSaveFailed(Logger);
-        }
+        saved = await Saved.GetSavedAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     private void Play(PodcastEpisode episode) => Player.Play(episode);

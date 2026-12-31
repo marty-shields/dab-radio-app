@@ -21,10 +21,11 @@ public class PodcastSearchPageTests : ComponentTestBase
     }
 
     [Test]
-    public void Opens_ShowsTheFavouritesGroupAlone()
+    public async Task Opens_ShowsTheFavouritesGroupAlone()
     {
-        SavedPodcasts.Save(SampleData.PodcastShows[2]); // Software Unscripted.
+        await SavedPodcasts.SaveAsync(SampleData.PodcastShows[2]); // Software Unscripted.
         var cut = Context.Render<PodcastSearchPage>();
+        await WaitForRendererAsync();
 
         Assert.Multiple(() =>
         {
@@ -51,8 +52,9 @@ public class PodcastSearchPageTests : ComponentTestBase
     [Test]
     public async Task Search_ExcludesSavedShows_from_the_results()
     {
-        SavedPodcasts.Save(SampleData.PodcastShows[2]); // Software Unscripted, also a result.
+        await SavedPodcasts.SaveAsync(SampleData.PodcastShows[2]); // Software Unscripted, also a result.
         var cut = Context.Render<PodcastSearchPage>();
+        await WaitForRendererAsync();
 
         cut.Find("[data-testid=podcast-search]").Input("software");
         await WaitForRendererAsync();

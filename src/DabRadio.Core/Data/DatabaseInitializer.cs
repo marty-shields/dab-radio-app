@@ -24,6 +24,8 @@ internal sealed class DatabaseInitializer
         }
 
         await connection.CreateTableAsync<EpisodeProgressRecord>();
+        await connection.CreateTableAsync<SavedStationRecord>();
+        await connection.CreateTableAsync<SavedPodcastShowRecord>();
         if (stored == 0)
         {
             await connection.ExecuteAsync($"PRAGMA user_version = {CurrentVersion}");

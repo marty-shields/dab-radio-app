@@ -1,9 +1,11 @@
 using System.Security;
 using System.Text;
 using System.Text.Json;
+using DabRadio.Core.Data;
 using DabRadio.E2E.Tests.Device;
 using DabRadio.E2E.Tests.Screens;
 using Reqnroll;
+using SQLite;
 
 namespace DabRadio.E2E.Tests.Steps;
 
@@ -11,7 +13,7 @@ namespace DabRadio.E2E.Tests.Steps;
 /// Puts the app's on-disk data — the day's station list, the last tuned station and the saved podcast show — on the
 /// device through run-as before the app next runs, so a scenario never waits on radio-browser.info: on a cold emulator
 /// its first fetch can die in DNS and fail the scenario before playback begins. The shapes are the app's own:
-/// files/stations.json, files/saved-podcasts.json, and the default preferences file MAUI's Preferences reads. A Release
+/// files/stations.json, files/dab-radio.db3, and the default preferences file MAUI's Preferences reads. A Release
 /// build is not debuggable, so where run-as refuses the seed falls back to adb root and hands the file to the app
 /// (WriteAsRoot).
 /// </summary>
@@ -73,11 +75,21 @@ public sealed class SeedSteps(Native native, WebView web)
     public void SeedPodcastShow()
     {
         var package = AppiumSetup.App.Package;
-        Write(package, "files/saved-podcasts.json", JsonSerializer.Serialize(new
+        var dbPath = Path.Combine(Path.GetTempPath(), $"dab-radio-seed-{Guid.NewGuid():N}.db3");
+        using (var conn = new SQLiteConnection(dbPath))
         {
-            Version = 1,
-            Shows = new[] { new { Id = ShowId, FeedUrl = FeedUrl, Name = ShowName, Author = "E2E", ArtworkUrl = (string?)null } },
-        }));
+            conn.CreateTable<SavedPodcastShowRecord>();
+            conn.Insert(new SavedPodcastShowRecord
+            {
+                Id = ShowId,
+                FeedUrl = FeedUrl,
+                Name = ShowName,
+                Author = "E2E",
+                ArtworkUrl = null,
+            });
+        }
+        var bytes = File.ReadAllBytes(dbPath);
+        WriteBytes(package, "files/dab-radio.db3", bytes);
         AppiumSetup.Adb.Shell("am", "force-stop", package);
         native.Launch();
     }
@@ -95,6 +107,17 @@ public sealed class SeedSteps(Native native, WebView web)
     private static void Write(string package, string path, string content)
     {
         var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(content));
+        WriteInternal(package, path, base64);
+    }
+
+    private static void WriteBytes(string package, string path, byte[] bytes)
+    {
+        var base64 = Convert.ToBase64String(bytes);
+        WriteInternal(package, path, base64);
+    }
+
+    private static void WriteInternal(string package, string path, string base64)
+    {
         // The quotes keep the pipe inside run-as: adb shell joins its arguments with spaces and the device's shell
         // parses them again, so an unquoted command would run its tail as the shell user, not the app.
         try

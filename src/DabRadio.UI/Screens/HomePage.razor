@@ -7,8 +7,8 @@
 @inject NavigationManager Nav
 
 <HomeView Station="@Current" IsFavourite="@IsFavourite" State="@Player.State" ErrorReason="@Player.ErrorReason"
-          Favourites="@Saved.Saved"
-          OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavourite"
+          Favourites="@saved"
+          OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavouriteAsync"
           OnPrevious="() => StepAsync(-1)" OnNext="() => StepAsync(1)"
           OnOpenStation="@Play"
           OnOpenSettings="@(() => Nav.NavigateTo("/settings"))"
@@ -17,6 +17,7 @@
 @code {
     /// <summary>The station list read in the background, so the card can show a saved station's live record when the list holds its uuid.</summary>
     private IReadOnlyList<Station> live = [];
+    private IReadOnlyList<Station> saved = [];
     private bool disposed;
 
     /// <summary>A cold start restores the last tuned station paused, never autoplaying, and only when no episode holds the player.</summary>
@@ -29,12 +30,16 @@
         Player.StateChanged += OnStateChanged;
     }
 
-    /// <summary>The live list loads after the first render, so the card shows the tuned station at once from its snapshot.</summary>
+    /// <summary>The live list and saved stations load after the first render, so the card shows the tuned station at once from its snapshot.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && Player.Current is not null)
+        if (firstRender)
         {
-            await LoadLiveAsync();
+            saved = await Saved.GetSavedAsync();
+            if (Player.Current is not null)
+            {
+                await LoadLiveAsync();
+            }
         }
     }
 
@@ -51,9 +56,9 @@
         ? live.FirstOrDefault(s => s.StationUuid == current.StationUuid) ?? current
         : null;
 
-    private bool IsFavourite => Player.Current is { } current && Saved.Saved.Any(s => s.StationUuid == current.StationUuid);
+    private bool IsFavourite => Player.Current is { } current && saved.Any(s => s.StationUuid == current.StationUuid);
 
-    private void ToggleFavourite()
+    private async Task ToggleFavouriteAsync()
     {
         if (Player.Current is not { } current)
         {
@@ -62,12 +67,15 @@
 
         if (IsFavourite)
         {
-            Saved.Remove(current);
+            await Saved.RemoveAsync(current);
         }
         else
         {
-            Saved.Save(current);
+            await Saved.SaveAsync(current);
         }
+
+        saved = await Saved.GetSavedAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     /// <summary>Tapping a tab shows its screen; the Radio tab is this one, so only Podcasts navigates.</summary>

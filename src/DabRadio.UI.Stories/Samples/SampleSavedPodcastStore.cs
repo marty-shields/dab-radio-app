@@ -8,9 +8,9 @@ public sealed class SampleSavedPodcastStore : ISavedPodcastStore
 {
     private readonly List<PodcastShow> saved = [];
 
-    public IReadOnlyList<PodcastShow> Saved => saved;
+    public Task<IReadOnlyList<PodcastShow>> GetSavedAsync() => Task.FromResult<IReadOnlyList<PodcastShow>>(saved);
 
-    public void Save(PodcastShow show)
+    public Task SaveAsync(PodcastShow show)
     {
         var index = saved.FindIndex(s => s.Id == show.Id);
         if (index >= 0)
@@ -21,7 +21,12 @@ public sealed class SampleSavedPodcastStore : ISavedPodcastStore
         {
             saved.Add(show);
         }
+        return Task.CompletedTask;
     }
 
-    public void Remove(PodcastShow show) => saved.RemoveAll(s => s.Id == show.Id);
+    public Task RemoveAsync(PodcastShow show)
+    {
+        saved.RemoveAll(s => s.Id == show.Id);
+        return Task.CompletedTask;
+    }
 }

@@ -28,15 +28,9 @@ public static class MauiProgram
         builder.Services.AddMauiBlazorWebView();
         builder.Services.AddCore(
             Path.Combine(FileSystem.AppDataDirectory, "stations.json"),
-            Path.Combine(FileSystem.AppDataDirectory, "episode-progress.db3"));
+            Path.Combine(FileSystem.AppDataDirectory, "dab-radio.db3"));
         builder.Services.AddUi();
         builder.Services.AddSingleton<ILastStationStore, PreferencesLastStationStore>();
-        builder.Services.AddSingleton<ISavedStationStore>(sp => new FileSavedStationStore(
-            Path.Combine(FileSystem.AppDataDirectory, "favourites.json"),
-            sp.GetRequiredService<ILogger<FileSavedStationStore>>()));
-        builder.Services.AddSingleton<ISavedPodcastStore>(sp => new FileSavedPodcastStore(
-            Path.Combine(FileSystem.AppDataDirectory, "saved-podcasts.json"),
-            sp.GetRequiredService<ILogger<FileSavedPodcastStore>>()));
         builder.Services.AddSingleton<Media3StationPlayer>();
         builder.Services.AddSingleton<IStationPlayer>(sp => sp.GetRequiredService<Media3StationPlayer>());
         builder.Services.AddSingleton<IAppVersion, AppVersion>();
