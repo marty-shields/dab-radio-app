@@ -92,6 +92,26 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
+    public void Row_minutes_left_floors_and_clamps_to_one()
+    {
+        var progress = new[]
+        {
+            new EpisodeProgressRecord { Id = "ep-118", PositionSeconds = 2879, DurationSeconds = 2880 }, // One second left.
+            new EpisodeProgressRecord { Id = "ep-117", PositionSeconds = 2790, DurationSeconds = 2880 }, // Ninety seconds left.
+        };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Contain("1 min left"), "a fraction of a minute clamps to 1, not 0");
+            Assert.That(cut.Find("[data-testid=episode-ep-117]").TextContent, Does.Contain("1 min left"), "90 seconds floors to 1, it does not round to 2");
+        });
+    }
+
+    [Test]
     public void Row_shows_watched_badge()
     {
         var progress = new[] { new EpisodeProgressRecord { Id = "ep-117", Watched = true } };

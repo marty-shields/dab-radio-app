@@ -5,9 +5,9 @@ using Microsoft.Extensions.Logging;
 namespace DabRadio.Core.Services;
 
 /// <summary>
-/// Saves the playing episode's position every <see cref="Interval"/> and marks it watched once it reaches its end;
-/// the loop runs for the app's lifetime and <see cref="Dispose"/> stops it. A store failure never stops the loop:
-/// the store logs it and behaves as "no data".
+/// Saves the playing episode's position on a loop and marks it watched once it reaches its end; the loop runs for
+/// the app's lifetime and <see cref="Dispose"/> stops it. A failed tick never stops the loop: it logs and the next
+/// tick runs; a store failure logs inside the store and behaves as "no data".
 /// </summary>
 public sealed partial class EpisodeProgressTracker : IDisposable
 {
@@ -17,13 +17,21 @@ public sealed partial class EpisodeProgressTracker : IDisposable
     private readonly IStationPlayer player;
     private readonly IEpisodeProgressStore store;
     private readonly ILogger<EpisodeProgressTracker> logger;
+    private readonly TimeSpan interval;
     private readonly CancellationTokenSource cancellation = new();
 
     public EpisodeProgressTracker(IStationPlayer player, IEpisodeProgressStore store, ILogger<EpisodeProgressTracker> logger)
+        : this(player, store, logger, Interval)
+    {
+    }
+
+    /// <param name="interval">How often the loop ticks; the app uses <see cref="Interval"/>, tests use a short one.</param>
+    internal EpisodeProgressTracker(IStationPlayer player, IEpisodeProgressStore store, ILogger<EpisodeProgressTracker> logger, TimeSpan interval)
     {
         this.player = player;
         this.store = store;
         this.logger = logger;
+        this.interval = interval;
         _ = Task.Run(() => RunAsync(cancellation.Token));
     }
 
@@ -52,12 +60,20 @@ public sealed partial class EpisodeProgressTracker : IDisposable
 
     private async Task RunAsync(CancellationToken token)
     {
-        using var timer = new PeriodicTimer(Interval);
+        using var timer = new PeriodicTimer(interval);
         try
         {
             while (await timer.WaitForNextTickAsync(token))
             {
-                await TickAsync();
+                try
+                {
+                    await TickAsync();
+                }
+                catch (Exception ex)
+                {
+                    // A released player or an unexpected failure must not kill the loop silently; log it and tick again.
+                    Log.TickFailed(logger, ex.Message);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -75,5 +91,8 @@ public sealed partial class EpisodeProgressTracker : IDisposable
 
         [LoggerMessage((int)CoreEvent.EpisodeProgressMarkedWatched, LogLevel.Information, "Episode marked watched: {EpisodeId}")]
         public static partial void MarkedWatched(ILogger logger, string episodeId);
+
+        [LoggerMessage((int)CoreEvent.EpisodeProgressTickFailed, LogLevel.Warning, "Episode progress tick failed: {Reason}")]
+        public static partial void TickFailed(ILogger logger, string reason);
     }
 }

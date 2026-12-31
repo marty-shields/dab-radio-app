@@ -46,7 +46,7 @@ It's built for one person and one phone: no accounts, no sign-up.
 - A second tab: the Podcasts screen shows the episode you're playing, with the show, its date and its duration.
 - Search podcasts on iTunes, save the shows you like as favourites, and pick an episode from the show's feed.
 - Episodes play on the same player as the radio: starting one stops the radio, and vice versa.
-- The last episode you played is restored when the app opens, paused: nothing plays until you press play.
+- Your place in each episode is kept on the phone: tap a half-listened episode and it resumes where you left off; finished episodes read as watched, and you can mark one watched yourself.
 
 ### Settings
 
@@ -121,6 +121,7 @@ DAB Radio is sideloaded: it isn't on Google Play.
 
 - The station list is fetched from radio-browser.info and cached on the phone for a day; the streams themselves come from each station's broadcaster.
 - The last station you tuned to is kept in the app's preferences, so the app can restore it. Nothing else leaves the phone.
+- Your place in podcast episodes, and which ones you have watched, is kept in a small SQLite database on the phone.
 - Logs are in `Android/data/<package id>/files/logs`, readable over USB or `adb pull`. They hold events, ids and counts, never stream contents.
 
 ## Built with

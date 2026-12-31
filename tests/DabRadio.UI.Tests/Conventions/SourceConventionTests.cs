@@ -63,8 +63,8 @@ public partial class SourceConventionTests
     private static IEnumerable<TestCaseData> NonStoriesFiles() =>
         Cases(SourceFiles().Where(f => !IsUnder(f, "src", "DabRadio.UI.Stories")));
 
-    private static IEnumerable<TestCaseData> OutsideTheDatabaseProject() =>
-        Cases(SourceFiles().Where(f => !IsUnder(f, "src", "DabRadio.Core")));
+    private static IEnumerable<TestCaseData> OutsideTheDatabaseFolder() =>
+        Cases(SourceFiles().Where(f => !IsUnder(f, "src", "DabRadio.Core", "Data")));
 
     private static IEnumerable<TestCaseData> BuildFiles() =>
         Cases(BuildExtensions.SelectMany(pattern => RepoFiles.Find(pattern, "src"))
@@ -79,10 +79,10 @@ public partial class SourceConventionTests
         Assert.That(ClockReads(Scrub(file, File.ReadAllText(file), ClockRegistration)), Is.Empty,
             "Inject TimeProvider and call GetUtcNow() or GetLocalNow(). Only the registration in CoreServiceCollectionExtensions.cs names TimeProvider.System.");
 
-    [TestCaseSource(nameof(OutsideTheDatabaseProject))]
+    [TestCaseSource(nameof(OutsideTheDatabaseFolder))]
     public void Source_DeclaresNoSqlite(string file) =>
         Assert.That(SqliteMention().Matches(Code(File.ReadAllText(file))).Select(m => m.Value), Is.Empty,
-            "The database is the episode-progress store's decision, kept in Core; no other project names it.");
+            "The database is the episode-progress store's decision, kept in Core's Data folder; no other file names it.");
 
     [TestCaseSource(nameof(BuildFiles))]
     public void Build_DeclaresNoSqliteUsing(string file) =>

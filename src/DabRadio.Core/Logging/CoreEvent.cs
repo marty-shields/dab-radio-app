@@ -45,4 +45,7 @@ internal enum CoreEvent
 
     /// <summary><see cref="Data.EpisodeProgressStore"/>: a progress store operation failed; the reason.</summary>
     EpisodeProgressStoreFailed = 1403,
+
+    /// <summary><see cref="Services.EpisodeProgressTracker"/>: a loop tick threw (a released player, an unexpected failure); the reason. The loop keeps ticking.</summary>
+    EpisodeProgressTickFailed = 1404,
 }

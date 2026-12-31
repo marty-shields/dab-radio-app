@@ -1,6 +1,7 @@
 using DabRadio.Core.Data;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Logging;
+using DabRadio.Core.Tests.Fixtures;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using SQLite;
@@ -19,6 +20,9 @@ public class EpisodeProgressStoreTests
         new DateTimeOffset(2026, 1, 28, 0, 0, 0, TimeSpan.Zero),
         "48:00",
         "https://feeds.example/ep-118.mp3");
+
+    // Before the Last_in_progress rows' base time, so the schema-creating save there is the oldest row.
+    private static readonly DateTimeOffset FixedNow = new(2027, 1, 1, 11, 0, 0, TimeSpan.Zero);
 
     private string folder = "";
     private string path = "";
@@ -93,11 +97,12 @@ public class EpisodeProgressStoreTests
     public async Task Last_in_progress_orders_by_updated_and_skips_watched_and_zero()
     {
         var baseTime = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
-        await NewStore().SaveProgressAsync(Episode, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60)); // Creates the schema.
+        await NewStore().SaveProgressAsync(Episode, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60)); // Creates the schema, a row older than every seeded one.
 
         await connection.InsertOrReplaceAsync(EpisodeProgressRecord.From(Episode with { Id = "older" }, 100, 300, baseTime.AddMinutes(-5)));
         await connection.InsertOrReplaceAsync(EpisodeProgressRecord.From(Episode with { Id = "newer" }, 200, 300, baseTime));
-        await connection.InsertOrReplaceAsync(EpisodeProgressRecord.From(Episode with { Id = "watched" }, 0, 0, baseTime.AddMinutes(5), watched: true));
+        // The watched row is newer than "newer" and keeps a position, so dropping the watched skip would pick it.
+        await connection.InsertOrReplaceAsync(EpisodeProgressRecord.From(Episode with { Id = "watched" }, 150, 300, baseTime.AddMinutes(5), watched: true));
         await connection.InsertOrReplaceAsync(EpisodeProgressRecord.From(Episode with { Id = "zero" }, 0, 300, baseTime.AddMinutes(10)));
 
         var last = await NewStore().LastInProgressAsync();
@@ -181,5 +186,5 @@ public class EpisodeProgressStoreTests
         });
     }
 
-    private EpisodeProgressStore NewStore() => new(new SQLiteAsyncConnection(path), new DatabaseGate(), TimeProvider.System, logger);
+    private EpisodeProgressStore NewStore() => new(new SQLiteAsyncConnection(path), new DatabaseGate(), new FixedTimeProvider(FixedNow), logger);
 }

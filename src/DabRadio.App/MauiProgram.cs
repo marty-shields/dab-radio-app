@@ -13,10 +13,17 @@ namespace DabRadio.App;
 
 public static class MauiProgram
 {
+    /// <summary>The MAUI preference the deleted <c>PreferencesLastEpisodeStore</c> wrote; nothing reads it now.</summary>
+    private const string LegacyLastEpisodeKey = "last-episode";
+
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
         builder.UseMauiApp<App>();
+
+        // Devices upgraded from the ILastEpisodeStore build keep a stale "last-episode" preference; the key is
+        // unused now, so remove it at every startup (removal is idempotent, and a fresh install has nothing to remove).
+        Preferences.Remove(LegacyLastEpisodeKey);
 
         builder.Services.AddMauiBlazorWebView();
         builder.Services.AddCore(

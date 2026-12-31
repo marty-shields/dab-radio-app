@@ -22,10 +22,20 @@ public class CoreServiceCollectionExtensionsTests
             (typeof(IPodcastSearchClient), typeof(ItunesSearchClient), ServiceLifetime.Singleton),
             (typeof(IPodcastFeedClient), typeof(RssPodcastFeedClient), ServiceLifetime.Singleton),
             (typeof(DatabaseGate), typeof(DatabaseGate), ServiceLifetime.Singleton),
-            (typeof(EpisodeProgressStore), (Type?)null, ServiceLifetime.Singleton),
             (typeof(IEpisodeProgressStore), (Type?)null, ServiceLifetime.Singleton),
             (typeof(EpisodeProgressTracker), typeof(EpisodeProgressTracker), ServiceLifetime.Singleton),
         }));
+    }
+
+    [Test]
+    public void AddCore_ResolvesTheProgressStoreBehindItsInterface()
+    {
+        using var provider = new ServiceCollection()
+            .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
+            .AddCore("stations.json", "progress.db3")
+            .BuildServiceProvider();
+
+        Assert.That(provider.GetRequiredService<IEpisodeProgressStore>(), Is.InstanceOf<EpisodeProgressStore>());
     }
 
     [Test]

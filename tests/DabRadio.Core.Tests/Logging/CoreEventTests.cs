@@ -29,5 +29,6 @@ public class CoreEventTests
             [CoreEvent.EpisodeProgressSaved] = 1401,
             [CoreEvent.EpisodeProgressMarkedWatched] = 1402,
             [CoreEvent.EpisodeProgressStoreFailed] = 1403,
+            [CoreEvent.EpisodeProgressTickFailed] = 1404,
         }));
 }

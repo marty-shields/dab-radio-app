@@ -1,6 +1,7 @@
 using DabRadio.Core.Domain;
 using DabRadio.Core.Logging;
 using DabRadio.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SQLite;
 
@@ -27,6 +28,14 @@ internal sealed partial class EpisodeProgressStore : IEpisodeProgressStore
         this.clock = clock;
         this.logger = logger;
     }
+
+    /// <summary>Builds the store over a fresh connection to <paramref name="databasePath"/>; the connection is created
+    /// here, once per process, so SQLite stays inside Data and the DI registration names no database type.</summary>
+    internal static EpisodeProgressStore Create(IServiceProvider services, string databasePath) =>
+        new(new SQLiteAsyncConnection(databasePath),
+            services.GetRequiredService<DatabaseGate>(),
+            services.GetRequiredService<TimeProvider>(),
+            services.GetRequiredService<ILogger<EpisodeProgressStore>>());
 
     /// <summary>Initialises the schema on the first use; the result is kept, a failure included.</summary>
     private Task EnsureReadyAsync()

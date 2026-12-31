@@ -63,7 +63,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     }
 
     // Media3's Player calls the playback position "CurrentPosition"; it counts from the start of the media item.
-    public TimeSpan Position => TimeSpan.FromMilliseconds(NativePlayer?.CurrentPosition ?? 0);
+    // Read under the same lock Seek and Dispose take, so a released or reconfigured player can't race the read.
+    public TimeSpan Position
+    {
+        get { lock (sync) { return TimeSpan.FromMilliseconds(player?.CurrentPosition ?? 0); } }
+    }
 
     /// <summary>ExoPlayer reports <c>C.TIME_UNSET</c>, a negative value, when the duration is unknown (a live stream or before prepare).</summary>
     public TimeSpan? Duration

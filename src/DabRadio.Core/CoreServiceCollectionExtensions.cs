@@ -2,7 +2,6 @@ using DabRadio.Core.Data;
 using DabRadio.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SQLite;
 
 namespace DabRadio.Core;
 
@@ -13,8 +12,6 @@ public static class CoreServiceCollectionExtensions
     /// <paramref name="stationCachePath"/> is where the cached list is kept, <paramref name="databasePath"/> the progress database.</summary>
     public static IServiceCollection AddCore(this IServiceCollection services, string stationCachePath, string databasePath)
     {
-        // One connection for the process, shared by the stores through the gate; it is not registered itself.
-        var connection = new SQLiteAsyncConnection(databasePath);
         services
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IRadioBrowserClient, RadioBrowserClient>()
@@ -27,8 +24,7 @@ public static class CoreServiceCollectionExtensions
             .AddSingleton<IPodcastSearchClient, ItunesSearchClient>()
             .AddSingleton<IPodcastFeedClient, RssPodcastFeedClient>()
             .AddSingleton<DatabaseGate>()
-            .AddSingleton(sp => ActivatorUtilities.CreateInstance<EpisodeProgressStore>(sp, connection))
-            .AddSingleton<IEpisodeProgressStore>(sp => sp.GetRequiredService<EpisodeProgressStore>())
+            .AddSingleton<IEpisodeProgressStore>(sp => EpisodeProgressStore.Create(sp, databasePath))
             .AddSingleton<EpisodeProgressTracker>();
         return services;
     }
