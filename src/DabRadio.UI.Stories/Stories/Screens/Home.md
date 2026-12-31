@@ -8,7 +8,7 @@ The app's opening screen: the last tuned station, or nothing yet. View: `HomeVie
 
 | Part | Content |
 |---|---|
-| Top bar | Back arrow hidden on Home; title "DAB Radio"; a **IconButton** "Settings" (gear icon) at the top right. |
+| Top bar | Back arrow hidden on Home; title "DAB Radio"; an **IconButton** "Settings" (gear icon) at the top right. |
 | Bottom nav | The kit's `BottomNav`: **Radio** (current), a raised **Search** button that opens the Stations screen, and **Podcasts** (inert until the podcast player lands). |
 | Idle | `EmptyState`: "No station selected" and the hint "Use the Search button to find a station to start listening". |
 | Playing | A `Card` (test id `now-playing`) with the station's artwork (its favicon over a secondary tile), its name and detail line, then the transport: **IconButton**s Previous, Play/Pause and Next, centred. |
