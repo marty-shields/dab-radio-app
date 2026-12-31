@@ -87,6 +87,7 @@ public class HomePageTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("[data-testid=home-idle-message]").TextContent, Is.EqualTo("No station selected"));
+            Assert.That(cut.Find("[data-testid=home-idle-hint]").TextContent, Is.EqualTo("Use the Search button to find a station to start listening"));
             Assert.That(cut.FindAll("[data-testid=now-playing]"), Is.Empty);
         });
     }
@@ -163,15 +164,52 @@ public class HomePageTests : ComponentTestBase
     }
 
     [Test]
-    public async Task StationsButton_OpensTheStationsScreen()
+    public async Task AddButton_NavigatesToStations()
     {
         var nav = Context.Services.GetRequiredService<NavigationManager>();
         var cut = Context.Render<HomePage>();
 
-        cut.Find("[data-testid=stations]").Click();
+        cut.Find("[data-testid=add-button]").Click();
         await WaitForRendererAsync();
 
         Assert.That(nav.Uri, Does.EndWith("/stations"));
+    }
+
+    [Test]
+    public async Task Nav_PodcastsTabDoesNothing()
+    {
+        var nav = Context.Services.GetRequiredService<NavigationManager>();
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=nav-podcasts]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(nav.Uri, Does.EndWith("/"), "the inert tab stays on the Radio tab");
+            Assert.That(cut.FindAll("[data-testid=now-playing]"), Is.Empty, "nothing tunes or changes state");
+        });
+    }
+
+    [Test]
+    public async Task FavouritesRow_TapTunesStation()
+    {
+        var bbc6 = SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6");
+        Store.LastStation = Last;
+        SavedStations.Save(bbc6);
+        var nav = Context.Services.GetRequiredService<NavigationManager>();
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=station-uuid-bbc-6]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.EqualTo(bbc6));
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing));
+            Assert.That(Store.Saved, Is.EqualTo(bbc6), "the tune saves the station as the last one");
+            Assert.That(nav.Uri, Does.EndWith("/"), "the tap stays on the Radio tab");
+        });
     }
 
     [Test]

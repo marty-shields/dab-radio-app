@@ -7,9 +7,12 @@
 @inject NavigationManager Nav
 
 <HomeView Station="@Current" IsFavourite="@IsFavourite" State="@Player.State" ErrorReason="@Player.ErrorReason"
+          Favourites="@Saved.Saved"
           OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavourite"
           OnPrevious="() => StepAsync(-1)" OnNext="() => StepAsync(1)"
-          OnOpenStations="@(() => Nav.NavigateTo("/stations"))" OnOpenSettings="@(() => Nav.NavigateTo("/settings"))" />
+          OnOpenStation="@Play"
+          OnOpenSettings="@(() => Nav.NavigateTo("/settings"))"
+          OnAdd="@(() => Nav.NavigateTo("/stations"))" OnNavigate="@OnNavigateTab" />
 
 @code {
     /// <summary>The station list read in the background, so the card can show a saved station's live record when the list holds its uuid.</summary>
@@ -65,6 +68,12 @@
         {
             Saved.Save(current);
         }
+    }
+
+    /// <summary>Both tabs stay on this screen until the podcast player lands: Radio is already current and the
+    /// Podcasts tab is inert, so a tapped tab changes nothing.</summary>
+    private void OnNavigateTab(BottomNavItem item)
+    {
     }
 
     private async Task LoadLiveAsync()

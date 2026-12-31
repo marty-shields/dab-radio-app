@@ -1,13 +1,13 @@
-<AppScreen Title="DAB Radio">
+<AppScreen Title="DAB Radio" NavItems="@NavItems" Current="Radio" AddLabel="Search" AddIcon="IconName.Search"
+           OnNavigate="OnNavigate" OnAdd="OnAdd">
     <Actions>
-        <IconButton Icon="IconName.Radio" AriaLabel="Stations" TestId="stations" OnClick="OnOpenStations" />
         <IconButton Icon="IconName.Settings" AriaLabel="Settings" TestId="settings" OnClick="OnOpenSettings" />
     </Actions>
     <ChildContent>
     <div class="home">
         @if (Station is null)
         {
-            <EmptyState Message="No station selected" Hint="Open Stations and pick one to start listening" TestId="home-idle" />
+            <EmptyState Message="No station selected" Hint="Use the Search button to find a station to start listening" TestId="home-idle" />
         }
         else
         {
@@ -62,11 +62,25 @@
                 </div>
             </Card>
         }
+        @if (Favourites.Count > 0)
+        {
+            <div class="section">
+                <SectionHeader Title="Favourites" />
+                @foreach (var station in Favourites.OrderBy(station => station.Name, StringComparer.Ordinal))
+                {
+                    <ListRow Text="@station.Name" Detail="@station.Details" TestId="@($"station-{station.StationUuid}")" OnClick="() => OnOpenStation.InvokeAsync(station)" />
+                }
+            </div>
+        }
     </div>
     </ChildContent>
 </AppScreen>
 
 @code {
+    private static readonly BottomNavItem Radio = new("Radio", IconName.Radio, "nav-radio");
+    private static readonly BottomNavItem Podcasts = new("Podcasts", IconName.Podcast, "nav-podcasts");
+    private static readonly IReadOnlyList<BottomNavItem> NavItems = [Radio, Podcasts];
+
     /// <summary>The tuned station, or null before one is chosen.</summary>
     [Parameter]
     public Station? Station { get; set; }
@@ -103,9 +117,21 @@
     [Parameter]
     public EventCallback OnNext { get; set; }
 
-    /// <summary>Raised when the top-bar Stations button is tapped.</summary>
+    /// <summary>Saved stations under the card, alphabetical; the section hides when the list is empty.</summary>
     [Parameter]
-    public EventCallback OnOpenStations { get; set; }
+    public IReadOnlyList<Station> Favourites { get; set; } = [];
+
+    /// <summary>Raised when the bottom-nav tab is tapped; carries the tab.</summary>
+    [Parameter]
+    public EventCallback<BottomNavItem> OnNavigate { get; set; }
+
+    /// <summary>Raised when the bar's raised Search button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnAdd { get; set; }
+
+    /// <summary>Raised when a favourites row is tapped; carries the station.</summary>
+    [Parameter]
+    public EventCallback<Station> OnOpenStation { get; set; }
 
     /// <summary>Raised when the top-bar Settings button is tapped.</summary>
     [Parameter]

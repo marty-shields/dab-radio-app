@@ -14,9 +14,11 @@
                 OnStop="_ => { }"
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
-                OnOpenStations="_ => { }"
                 OnOpenSettings="_ => { }"
-                OnToggleFavourite="_ => { }" />
+                OnToggleFavourite="_ => { }"
+                OnOpenStation="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }" />
         </Template>
     </Story>
 
@@ -29,9 +31,11 @@
                 OnStop="_ => { }"
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
-                OnOpenStations="_ => { }"
                 OnOpenSettings="_ => { }"
-                OnToggleFavourite="_ => { }" />
+                OnToggleFavourite="_ => { }"
+                OnOpenStation="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }" />
         </Template>
     </Story>
 
@@ -44,9 +48,11 @@
                 OnStop="_ => { }"
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
-                OnOpenStations="_ => { }"
                 OnOpenSettings="_ => { }"
-                OnToggleFavourite="_ => { }" />
+                OnToggleFavourite="_ => { }"
+                OnOpenStation="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }" />
         </Template>
     </Story>
 
@@ -59,9 +65,11 @@
                 OnStop="_ => { }"
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
-                OnOpenStations="_ => { }"
                 OnOpenSettings="_ => { }"
-                OnToggleFavourite="_ => { }" />
+                OnToggleFavourite="_ => { }"
+                OnOpenStation="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }" />
         </Template>
     </Story>
 
@@ -75,9 +83,11 @@
                 OnStop="_ => { }"
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
-                OnOpenStations="_ => { }"
                 OnOpenSettings="_ => { }"
-                OnToggleFavourite="_ => { }" />
+                OnToggleFavourite="_ => { }"
+                OnOpenStation="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }" />
         </Template>
     </Story>
 
@@ -91,10 +101,39 @@
                 OnStop="_ => { }"
                 OnPrevious="_ => { }"
                 OnNext="_ => { }"
-                OnOpenStations="_ => { }"
                 OnOpenSettings="_ => { }"
-                OnToggleFavourite="_ => { }" />
+                OnToggleFavourite="_ => { }"
+                OnOpenStation="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Favourites">
+        <Template>
+            <HomeView
+                Station="@SampleData.Stations[0]"
+                State="@Playing"
+                Favourites="@Favourites"
+                OnPlay="_ => { }"
+                OnStop="_ => { }"
+                OnPrevious="_ => { }"
+                OnNext="_ => { }"
+                OnOpenSettings="_ => { }"
+                OnToggleFavourite="_ => { }"
+                OnOpenStation="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }" />
         </Template>
     </Story>
 
 </Stories>
+
+@code {
+    /// <summary>Two saved stations, in save order; the view shows them alphabetically under the card.</summary>
+    private static readonly IReadOnlyList<Station> Favourites =
+    [
+        SampleData.Stations.First(s => s.StationUuid == "uuid-capital"),
+        SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6"),
+    ];
+}

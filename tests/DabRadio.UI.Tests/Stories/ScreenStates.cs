@@ -28,6 +28,7 @@ public static class ScreenStates
         new("Screens/Home", "Buffering", c => Home(c, SampleData.Stations[0], PlayerState.Buffering)),
         new("Screens/Home", "Failed", c => Home(c, SampleData.Stations[0], PlayerState.Failed)),
         new("Screens/Home", "Saved", c => Home(c, SampleData.Stations[0], PlayerState.Playing, isFavourite: true)),
+        new("Screens/Home", "Favourites", c => Home(c, SampleData.Stations[0], PlayerState.Playing, favourites: Favourites)),
 
         new("Screens/Stations", "Alphabetical", c => Stations(c, SampleData.Stations, "")),
         new("Screens/Stations", "Favourites", c => Stations(c, SampleData.Stations, "", saved: Favourites)),
@@ -42,26 +43,30 @@ public static class ScreenStates
         new("Screens/Settings", "Dark", c => Settings(c, ThemePreference.Dark)),
     ];
 
-    /// <summary>The two stations the Stations "Favourites" story saves, in the story's save order.</summary>
+    /// <summary>The two stations the Home and Stations "Favourites" stories save, in save order; the views show them alphabetically.</summary>
     private static readonly IReadOnlyList<Station> Favourites =
     [
         SampleData.Stations.First(s => s.StationUuid == "uuid-capital"),
         SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6"),
     ];
 
-    private static IReadOnlyList<IElement> Home(BunitContext context, Station? station, PlayerState state, bool isFavourite = false) =>
+    private static IReadOnlyList<IElement> Home(
+        BunitContext context, Station? station, PlayerState state, bool isFavourite = false, IReadOnlyList<Station>? favourites = null) =>
         context.Render<HomeView>(p => p
             .Add(x => x.Station, station)
             .Add(x => x.State, state)
             .Add(x => x.IsFavourite, isFavourite)
+            .Add(x => x.Favourites, favourites ?? [])
             .Add(x => x.ErrorReason, state == PlayerState.Failed ? "Stream unavailable" : null)
             .Add(x => x.OnPlay, (Station _) => { })
             .Add(x => x.OnStop, () => { })
             .Add(x => x.OnPrevious, () => { })
             .Add(x => x.OnNext, () => { })
-            .Add(x => x.OnOpenStations, () => { })
             .Add(x => x.OnOpenSettings, () => { })
-            .Add(x => x.OnToggleFavourite, () => { })).FindAll("*");
+            .Add(x => x.OnToggleFavourite, () => { })
+            .Add(x => x.OnOpenStation, (Station _) => { })
+            .Add(x => x.OnNavigate, (_) => { })
+            .Add(x => x.OnAdd, () => { })).FindAll("*");
 
     private static IReadOnlyList<IElement> Stations(
         BunitContext context, IReadOnlyList<Station> stations, string search,

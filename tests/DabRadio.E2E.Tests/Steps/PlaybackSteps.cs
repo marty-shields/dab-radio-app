@@ -11,7 +11,7 @@ public sealed class PlaybackSteps(WebView web)
     [When(@"I open Stations and select the first station")]
     public void WhenOpenStationsAndSelectFirst()
     {
-        web.Tap("stations");
+        web.Tap("add-button");
         web.WaitUntil(() => web.FindAll(StationRows).Count > 0, "no station rows");
         web.FindAll(StationRows).First().Click();
     }
