@@ -4,30 +4,36 @@
 @using DabRadio.UI.Navigation
 @inject IStationPlayer Player
 @inject ISavedPodcastStore Saved
-@inject ILastEpisodeStore Store
+@inject IEpisodeProgressStore Progress
 @inject IPodcastSearchClient Search
 @inject NavigationManager Nav
 @inject ILogger<PodcastPage> Logger
 
-<PodcastView Episode="@Player.CurrentEpisode" IsFavourite="@IsFavourite" State="@Player.State" ErrorReason="@Player.ErrorReason"
+<PodcastView Episode="@Player.CurrentEpisode" IsFavourite="@IsFavourite" IsWatched="@watched" State="@Player.State" ErrorReason="@Player.ErrorReason"
              Favourites="@Saved.Saved"
-             OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavourite"
+             OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavourite" OnMarkWatched="@MarkWatched"
              OnOpenShow="@OpenShow"
              OnOpenSettings="@(() => Nav.NavigateTo("/settings"))"
              OnAdd="@(() => Nav.NavigateTo("/podcasts/search"))" OnNavigate="@OnNavigateTab" />
 
 @code {
     private bool disposed;
+    private bool watched;
 
-    /// <summary>A cold start restores the last played episode paused, never autoplaying, and only when neither
-    /// kind of media holds the player — the guard never takes the player from a tuned or running stream.</summary>
-    protected override void OnInitialized()
+    /// <summary>A cold start restores the most recent in-progress episode paused, never autoplaying, and only when
+    /// neither kind of media holds the player — the guard never takes the player from a tuned or running stream.</summary>
+    protected override async Task OnInitializedAsync()
     {
-        if (Player.Current is null && Player.CurrentEpisode is null && Store.LastEpisode is { } last)
+        if (Player.Current is null && Player.CurrentEpisode is null)
         {
-            Player.Show(last);
+            var last = await Progress.LastInProgressAsync();
+            if (last is not null && Player.Current is null && Player.CurrentEpisode is null)
+            {
+                Player.Show(last);
+            }
         }
 
+        await RefreshWatchedAsync();
         Player.StateChanged += OnStateChanged;
     }
 
@@ -40,6 +46,10 @@
     void IDisposable.Dispose() => Dispose();
 
     private bool IsFavourite => Player.CurrentEpisode is { } episode && Saved.Saved.Any(s => s.Id == episode.ShowId);
+
+    /// <summary>Reads the playing episode's watched flag from the store, so the check shows or hides with it.</summary>
+    private async Task RefreshWatchedAsync() =>
+        watched = Player.CurrentEpisode is { } episode && await Progress.GetAsync(episode.Id) is { Watched: true };
 
     /// <summary>Saves the playing episode's show, looked up when its record is not at hand; a failed lookup only logs.</summary>
     private async Task ToggleFavourite()
@@ -66,19 +76,34 @@
         }
     }
 
-    private void Play(PodcastEpisode episode)
-    {
-        Player.Play(episode);
-        Store.Save(episode);
-    }
+    private void Play(PodcastEpisode episode) => Player.Play(episode);
 
     private void Stop() => Player.Stop();
+
+    /// <summary>Marks the playing episode watched — the store's replace drops any saved position — then re-reads
+    /// the flag, so the check disappears without a navigation.</summary>
+    private async Task MarkWatched()
+    {
+        if (Player.CurrentEpisode is not { } episode)
+        {
+            return;
+        }
+
+        await Progress.MarkWatchedAsync(episode);
+        await RefreshWatchedAsync();
+    }
 
     private void OpenShow(PodcastShow show) => Nav.NavigateTo($"/podcasts/episodes/{show.Id}");
 
     private void OnNavigateTab(BottomNavItem item) => Nav.NavigateTo(NavDestinations.RouteFor(item));
 
-    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+    private void OnStateChanged() => InvokeAsync(RefreshAndRenderAsync);
+
+    private async Task RefreshAndRenderAsync()
+    {
+        await RefreshWatchedAsync();
+        StateHasChanged();
+    }
 
     private static partial class Log
     {

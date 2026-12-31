@@ -28,6 +28,12 @@ public partial class SourceConventionTests
 
     private static readonly string[] Registrar = ["src", "DabRadio.Core", "CoreServiceCollectionExtensions.cs"];
 
+    private static readonly string[] PackageDeclaration =
+    [
+        RepoFiles.PathOf("Directory.Packages.props"),
+        RepoFiles.PathOf("src", "DabRadio.Core", "DabRadio.Core.csproj"),
+    ];
+
     private static readonly string[] ClockRegistration = [".AddSingleton(TimeProvider.System)"];
 
     private static string Code(string source) => TrailingComment().Replace(CommentLine().Replace(source, ""), "");
@@ -57,32 +63,36 @@ public partial class SourceConventionTests
     private static IEnumerable<TestCaseData> NonStoriesFiles() =>
         Cases(SourceFiles().Where(f => !IsUnder(f, "src", "DabRadio.UI.Stories")));
 
-    private static IEnumerable<TestCaseData> AllSourceFiles() => Cases(SourceFiles());
+    private static IEnumerable<TestCaseData> OutsideTheDatabaseFolder() =>
+        Cases(SourceFiles().Where(f => !IsUnder(f, "src", "DabRadio.Core", "Data")));
 
     private static IEnumerable<TestCaseData> BuildFiles() =>
         Cases(BuildExtensions.SelectMany(pattern => RepoFiles.Find(pattern, "src"))
             .Concat(Directory.EnumerateFiles(RepoFiles.Root, "Directory.Build.*"))
             .Concat([RepoFiles.PathOf("Directory.Packages.props")]));
 
+    private static IEnumerable<TestCaseData> BuildFilesWithoutTheDeclarations() =>
+        BuildFiles().Where(testCase => !PackageDeclaration.Contains((string)testCase.Arguments[0]!));
+
     [TestCaseSource(nameof(NonStoriesFiles))]
     public void Source_ReadsTimeThroughTimeProvider(string file) =>
         Assert.That(ClockReads(Scrub(file, File.ReadAllText(file), ClockRegistration)), Is.Empty,
             "Inject TimeProvider and call GetUtcNow() or GetLocalNow(). Only the registration in CoreServiceCollectionExtensions.cs names TimeProvider.System.");
 
-    [TestCaseSource(nameof(AllSourceFiles))]
+    [TestCaseSource(nameof(OutsideTheDatabaseFolder))]
     public void Source_DeclaresNoSqlite(string file) =>
         Assert.That(SqliteMention().Matches(Code(File.ReadAllText(file))).Select(m => m.Value), Is.Empty,
-            "This app keeps no database: the station list is a JSON cache file and the last station a preference. Storage that needs queries is a new decision, not a scaffold one.");
+            "The database is the episode-progress store's decision, kept in Core's Data folder; no other file names it.");
 
     [TestCaseSource(nameof(BuildFiles))]
     public void Build_DeclaresNoSqliteUsing(string file) =>
         Assert.That(SqliteUsingItem().Matches(File.ReadAllText(file)).Select(m => m.Value), Is.Empty,
             "Drop the <Using> item for a SQLite type: it reaches every file in the project.");
 
-    [TestCaseSource(nameof(BuildFiles))]
+    [TestCaseSource(nameof(BuildFilesWithoutTheDeclarations))]
     public void Build_DeclaresNoSqlitePackage(string file) =>
         Assert.That(SqliteMention().Matches(File.ReadAllText(file)), Is.Empty,
-            "No SQLite package: this app keeps no database.");
+            "The SQLite package is declared once — pinned in Directory.Packages.props and referenced by Core — and no other build file names it.");
 
     [TestCase("var t = DateTime.Now;")]
     [TestCase("var t = DateTime.UtcNow;")]

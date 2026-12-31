@@ -1,14 +1,16 @@
+using DabRadio.Core.Data;
 using DabRadio.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace DabRadio.Core;
 
-/// <summary>Registers Core's services. The host also registers logging, an <see cref="IAppVersion"/>, an <see cref="ILastStationStore"/> and an <see cref="ILastEpisodeStore"/>.</summary>
+/// <summary>Registers Core's services. The host also registers logging, an <see cref="IAppVersion"/>, an <see cref="ILastStationStore"/> and an <see cref="IStationPlayer"/>.</summary>
 public static class CoreServiceCollectionExtensions
 {
-    /// <summary>Registers the station list client and its cache; <paramref name="stationCachePath"/> is where the cached list is kept.</summary>
-    public static IServiceCollection AddCore(this IServiceCollection services, string stationCachePath)
+    /// <summary>Registers the station list client and its cache, and the episode progress store and tracker;
+    /// <paramref name="stationCachePath"/> is where the cached list is kept, <paramref name="databasePath"/> the progress database.</summary>
+    public static IServiceCollection AddCore(this IServiceCollection services, string stationCachePath, string databasePath)
     {
         services
             .AddSingleton(TimeProvider.System)
@@ -20,7 +22,10 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<ILogger<StationCache>>()))
             .AddSingleton<IStationCache>(sp => sp.GetRequiredService<StationCache>())
             .AddSingleton<IPodcastSearchClient, ItunesSearchClient>()
-            .AddSingleton<IPodcastFeedClient, RssPodcastFeedClient>();
+            .AddSingleton<IPodcastFeedClient, RssPodcastFeedClient>()
+            .AddSingleton<DatabaseGate>()
+            .AddSingleton<IEpisodeProgressStore>(sp => EpisodeProgressStore.Create(sp, databasePath))
+            .AddSingleton<EpisodeProgressTracker>();
         return services;
     }
 }

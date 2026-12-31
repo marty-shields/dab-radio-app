@@ -1,3 +1,4 @@
+@using DabRadio.Core.Data
 <AppScreen Title="@(Show?.Name ?? "")" OnBack="OnBack">
     <ChildContent>
     <div class="podcast-episodes">
@@ -31,7 +32,15 @@
             <div class="section">
                 @foreach (var episode in Episodes)
                 {
-                    <ListRow Text="@episode.Title" Detail="@episode.PublishedText" Aside="@episode.DurationText"
+                    var saved = Progress.FirstOrDefault(p => p.Id == episode.Id);
+                    var aside = saved switch
+                    {
+                        { Watched: true } => null,
+                        { PositionSeconds: > 0 } => RemainingText(saved),
+                        _ => episode.DurationText,
+                    };
+                    <ListRow Text="@episode.Title" Detail="@episode.PublishedText" Aside="@aside"
+                             Trailing="@(saved is { Watched: true } ? WatchedBadge : null)"
                              TestId="@($"episode-{episode.Id}")" OnClick="() => OnPick.InvokeAsync(episode)" />
                 }
             </div>
@@ -48,6 +57,10 @@
     /// <summary>The show's episodes, in feed order.</summary>
     [Parameter]
     public IReadOnlyList<PodcastEpisode> Episodes { get; set; } = [];
+
+    /// <summary>One progress row per played or watched episode; empty when nothing is stored yet.</summary>
+    [Parameter]
+    public IReadOnlyList<EpisodeProgressRecord> Progress { get; set; } = [];
 
     /// <summary>True while the episodes are being fetched.</summary>
     [Parameter]
@@ -68,4 +81,11 @@
     /// <summary>Raised when an episode row is tapped; carries the episode.</summary>
     [Parameter]
     public EventCallback<PodcastEpisode> OnPick { get; set; }
+
+    /// <summary>The badge a watched row shows at its end, in place of the duration aside.</summary>
+    private static readonly RenderFragment WatchedBadge = @<SuccessBadge Text="Watched" Icon="IconName.Check" TestId="watched" />;
+
+    /// <summary>The remaining whole minutes, at least 1.</summary>
+    private static string RemainingText(EpisodeProgressRecord saved) =>
+        $"{Math.Max(1, (int)Math.Floor((saved.DurationSeconds - saved.PositionSeconds) / 60))} min left";
 }

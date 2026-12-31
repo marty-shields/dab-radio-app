@@ -2,6 +2,8 @@ using DabRadio.Core.Domain;
 using DabRadio.Core.Services;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
+using Microsoft.Extensions.DependencyInjection;
+using Shields.UI.Components.Feedback;
 
 namespace DabRadio.UI.Tests.Screens;
 
@@ -19,6 +21,7 @@ public class PodcastViewTests : ComponentTestBase
         {
             Assert.That(cut.Find("[data-testid=podcast-idle-message]").TextContent, Is.EqualTo("No episode selected"));
             Assert.That(cut.Find("[data-testid=podcast-idle-hint]").TextContent, Does.Contain("Search"));
+            Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, "no episode, no check");
         });
     }
 
@@ -101,6 +104,54 @@ public class PodcastViewTests : ComponentTestBase
             .Add(x => x.IsFavourite, true));
 
         Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
+    }
+
+    [Test]
+    public async Task Check_shown_beside_star()
+    {
+        var marked = 0;
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.OnMarkWatched, () => marked++));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find(".favourite-row [data-testid=mark-watched]").GetAttribute("aria-label"), Is.EqualTo("Mark watched"));
+            Assert.That(cut.FindAll(".favourite-row [data-testid=mark-watched], .favourite-row [data-testid=favourite]")
+                .Select(button => button.GetAttribute("data-testid")),
+                Is.EqualTo(new[] { "mark-watched", "favourite" }), "the check sits left of the star, which keeps the corner");
+        });
+
+        cut.Find("[data-testid=mark-watched]").Click();
+
+        Assert.That(marked, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Check_hidden_when_watched()
+    {
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.IsWatched, true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty);
+            Assert.That(cut.Find("[data-testid=favourite]"), Is.Not.Null, "the star stays");
+        });
+    }
+
+    [Test]
+    public async Task Snackbar_shows_service_message()
+    {
+        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
+        var cut = Context.Render<PodcastView>(p => p.Add(x => x.Episode, Episode));
+
+        snackbar.Show("Ep 118 is past its end — marked watched");
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=snackbar-message]").TextContent,
+            Is.EqualTo("Ep 118 is past its end — marked watched"), "the toast rides inside the screen, above the nav");
     }
 
     [Test]

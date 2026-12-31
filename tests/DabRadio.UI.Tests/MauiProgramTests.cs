@@ -1,0 +1,22 @@
+namespace DabRadio.UI.Tests;
+
+/// <summary>The App can't be referenced from the tests, so its startup wiring is asserted against the source file.</summary>
+public class MauiProgramTests
+{
+    private static string Source => RepoFiles.Read("src", "DabRadio.App", "MauiProgram.cs");
+
+    [Test]
+    public void Startup_ResolvesTheEpisodeProgressTracker() =>
+        Assert.That(Source, Does.Contain("GetRequiredService<EpisodeProgressTracker>()"),
+            "Resolving the tracker runs its constructor, which starts the episode progress loop for the app's lifetime.");
+
+    [Test]
+    public void Startup_RemovesTheLegacyLastEpisodePreference() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("LegacyLastEpisodeKey = \"last-episode\""),
+                "The key the deleted PreferencesLastEpisodeStore wrote (git history, c3ef8a2); it must match exactly.");
+            Assert.That(Source, Does.Contain("Preferences.Remove(LegacyLastEpisodeKey)"),
+                "Upgraded devices keep the stale key; startup removes it.");
+        });
+}

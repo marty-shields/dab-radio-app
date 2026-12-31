@@ -15,6 +15,5 @@ public static class StorySampleServices
         .AddSingleton<IPodcastSearchClient, SamplePodcastSearchClient>()
         .AddSingleton<IPodcastFeedClient, SamplePodcastFeedClient>()
         .AddSingleton<ISavedPodcastStore, SampleSavedPodcastStore>()
-        .AddSingleton<ILastEpisodeStore, SampleLastEpisodeStore>()
         .AddSingleton<IAppVersion, SampleAppVersion>();
 }

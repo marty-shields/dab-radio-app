@@ -14,6 +14,12 @@ public sealed class FakeStationPlayer : IStationPlayer
 
     public string? ErrorReason { get; private set; }
 
+    /// <summary>Where playback has reached; a test sets it and <see cref="Seek"/> moves it.</summary>
+    public TimeSpan Position { get; set; }
+
+    /// <summary>The duration the player would report; null until a test sets it.</summary>
+    public TimeSpan? Duration { get; set; }
+
     public event Action? StateChanged;
 
     public void Play(Station station)
@@ -57,6 +63,8 @@ public sealed class FakeStationPlayer : IStationPlayer
         State = PlayerState.Stopped;
         StateChanged?.Invoke();
     }
+
+    public void Seek(TimeSpan position) => Position = position;
 
     // Test helpers
     public void SetState(PlayerState state, string? errorReason = null)

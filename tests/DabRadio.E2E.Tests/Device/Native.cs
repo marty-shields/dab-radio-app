@@ -17,6 +17,11 @@ public sealed partial class Native(WebView web)
 
     private static readonly TimeSpan LaunchTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>How many launches a scenario gets: a launch can fail because Android's remove-task machinery, which
+    /// follows a force-stop or a clearApp, killed the process it just started, or because chromedriver could not attach
+    /// to a WebView that is not reachable; either way the next launch starts clean.</summary>
+    private const int LaunchAttempts = 3;
+
     /// <summary>Why the app's WebView isn't debuggable, once a launch in this run has found it.</summary>
     private static string? notDebuggable;
 
@@ -57,17 +62,52 @@ public sealed partial class Native(WebView web)
             Assert.Fail(notDebuggable);
         }
 
-        App.Context = NativeApp;
-        App.ActivateApp(AppiumSetup.App.Package);
-        if (!web.Holds(() => App.Contexts.Contains(WebView), LaunchTimeout))
+        var attached = false;
+        for (var attempt = 1; attempt <= LaunchAttempts && !attached; attempt++)
+        {
+            if (attempt > 1)
+            {
+                AppiumSetup.Adb.Shell("am", "force-stop", AppiumSetup.App.Package);
+            }
+
+            App.Context = NativeApp;
+            App.ActivateApp(AppiumSetup.App.Package);
+            if (!web.Holds(() => App.Contexts.Contains(WebView), LaunchTimeout))
+            {
+                // An app still running without a WebView is the not-debuggable case, diagnosed when the loop ends; a
+                // gone process was killed by Android's remove-task machinery and the next launch starts clean.
+                if (!ProcessGone())
+                {
+                    break;
+                }
+
+                continue;
+            }
+
+            try
+            {
+                App.Context = WebView;
+                attached = true;
+            }
+            catch (WebDriverException)
+            {
+                // Chromedriver can fail to attach to a WebView that is listed but not reachable ("chrome not
+                // reachable"); the session survives it, so the loop force-stops and relaunches to retry.
+            }
+        }
+
+        if (!attached)
         {
             notDebuggable = NotDebuggable();
             Assert.Fail(notDebuggable ?? $"Timed out: {WebView} didn't appear.");
         }
 
-        App.Context = WebView;
         Launched = true;
     }
+
+    /// <summary>Whether the package has no running process; <c>pidof</c> reports none with an error exit or empty output.</summary>
+    private static bool ProcessGone() =>
+        !AppiumSetup.Adb.TryRun(out var pids, "shell", "pidof", AppiumSetup.App.Package) || pids.Trim().Length == 0;
 
     /// <summary>Why the tests can't reach the app's WebView when the app shows one with no DevTools socket; otherwise null.</summary>
     private static string? NotDebuggable()

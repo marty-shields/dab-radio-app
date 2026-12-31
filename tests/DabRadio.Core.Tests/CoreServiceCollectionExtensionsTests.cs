@@ -1,3 +1,4 @@
+using DabRadio.Core.Data;
 using DabRadio.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,7 @@ public class CoreServiceCollectionExtensionsTests
     [Test]
     public void AddCore_RegistersSingletons()
     {
-        var services = new ServiceCollection().AddCore("stations.json");
+        var services = new ServiceCollection().AddCore("stations.json", "progress.db3");
 
         Assert.That(services.Select(s => (s.ServiceType, s.ImplementationType, s.Lifetime)), Is.EquivalentTo(new[]
         {
@@ -20,13 +21,27 @@ public class CoreServiceCollectionExtensionsTests
             (typeof(IStationCache), (Type?)null, ServiceLifetime.Singleton),
             (typeof(IPodcastSearchClient), typeof(ItunesSearchClient), ServiceLifetime.Singleton),
             (typeof(IPodcastFeedClient), typeof(RssPodcastFeedClient), ServiceLifetime.Singleton),
+            (typeof(DatabaseGate), typeof(DatabaseGate), ServiceLifetime.Singleton),
+            (typeof(IEpisodeProgressStore), (Type?)null, ServiceLifetime.Singleton),
+            (typeof(EpisodeProgressTracker), typeof(EpisodeProgressTracker), ServiceLifetime.Singleton),
         }));
+    }
+
+    [Test]
+    public void AddCore_ResolvesTheProgressStoreBehindItsInterface()
+    {
+        using var provider = new ServiceCollection()
+            .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
+            .AddCore("stations.json", "progress.db3")
+            .BuildServiceProvider();
+
+        Assert.That(provider.GetRequiredService<IEpisodeProgressStore>(), Is.InstanceOf<EpisodeProgressStore>());
     }
 
     [Test]
     public void AddCore_TimeIsTheSystemClock()
     {
-        var time = new ServiceCollection().AddCore("stations.json")
+        var time = new ServiceCollection().AddCore("stations.json", "progress.db3")
             .Single(s => s.ServiceType == typeof(TimeProvider)).ImplementationInstance;
 
         Assert.That(time, Is.SameAs(TimeProvider.System));
@@ -37,7 +52,7 @@ public class CoreServiceCollectionExtensionsTests
     {
         using var provider = new ServiceCollection()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
-            .AddCore("stations.json")
+            .AddCore("stations.json", "progress.db3")
             .BuildServiceProvider();
 
         Assert.That(provider.GetRequiredService<IStationCache>(), Is.InstanceOf<StationCache>());

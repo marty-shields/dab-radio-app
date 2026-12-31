@@ -76,4 +76,26 @@ public class FakeStationPlayerTests
             Assert.That(player.State, Is.EqualTo(PlayerState.Stopped));
         });
     }
+
+    [Test]
+    public void Seek_moves_position()
+    {
+        var player = new FakeStationPlayer();
+
+        player.Seek(TimeSpan.FromMinutes(5));
+
+        Assert.That(player.Position, Is.EqualTo(TimeSpan.FromMinutes(5)));
+    }
+
+    [Test]
+    public void Duration_null_before_load()
+    {
+        var player = new FakeStationPlayer();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Position, Is.EqualTo(TimeSpan.Zero));
+            Assert.That(player.Duration, Is.Null, "the fake reports no duration until a test sets what the player would report");
+        });
+    }
 }

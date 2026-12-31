@@ -127,6 +127,8 @@ public class RssPodcastFeedClientTests
         var result = await client.LoadAsync(Show);
 
         Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+        var failed = (ReadFailed)result.Value;
+        Assert.That(failed.Reason, Does.Contain("10 MB"), "the reason says the body was over the cap");
     }
 
     [Test]
@@ -137,6 +139,8 @@ public class RssPodcastFeedClientTests
         var result = await client.LoadAsync(Show);
 
         Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+        var failed = (ReadFailed)result.Value;
+        Assert.That(failed.Reason, Does.Contain("HttpRequestException").And.Contain("down"), "the reason carries the exception's type and message");
     }
 
     [Test]
@@ -147,6 +151,43 @@ public class RssPodcastFeedClientTests
         var result = await client.LoadAsync(Show);
 
         Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+        var failed = (ReadFailed)result.Value;
+        Assert.That(failed.Reason, Does.Contain("XmlException"), "the reason carries the exception's type");
+    }
+
+    [Test]
+    public async Task Load_keeps_the_failure_reason_one_short_line()
+    {
+        using var client = new RssPodcastFeedClient(new StubHandler(null, new HttpRequestException("first\nsecond", new IOException("inner detail"))));
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+        var failed = (ReadFailed)result.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed.Reason, Does.StartWith("HttpRequestException: first second"), "the reason starts with the exception's type and its message on one line");
+            Assert.That(failed.Reason, Does.Contain("(IOException: inner detail)"), "the inner exception's different message joins it");
+            Assert.That(failed.Reason, Does.Not.Contain("\n"), "the reason is one line");
+            Assert.That(failed.Reason, Has.Length.LessThanOrEqualTo(201), "the reason stays short: 200 characters plus the ellipsis");
+        });
+    }
+
+    [Test]
+    public async Task Load_cuts_the_failure_reason_short()
+    {
+        var message = string.Join(' ', Enumerable.Repeat("word", 300));
+        using var client = new RssPodcastFeedClient(new StubHandler(null, new HttpRequestException(message)));
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+        var failed = (ReadFailed)result.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed.Reason, Does.StartWith("HttpRequestException: word"), "the reason keeps the exception's type and the start of its message");
+            Assert.That(failed.Reason, Has.Length.LessThanOrEqualTo(201), "a long message is cut to 200 characters plus the ellipsis");
+        });
     }
 
     private static string Feed(string items) =>

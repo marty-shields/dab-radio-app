@@ -8,17 +8,31 @@ using Reqnroll;
 namespace DabRadio.E2E.Tests.Steps;
 
 /// <summary>
-/// Puts the app's on-disk data — the day's station list and the last tuned station — on the device through run-as
-/// before the app next runs, so a scenario never waits on radio-browser.info: on a cold emulator its first fetch can
-/// die in DNS and fail the scenario before playback begins. The shapes are the app's own: files/stations.json, and
-/// the default preferences file MAUI's Preferences reads. A Release build is not debuggable, so where run-as refuses
-/// the seed falls back to adb root and hands the file to the app (WriteAsRoot).
+/// Puts the app's on-disk data — the day's station list, the last tuned station and the saved podcast show — on the
+/// device through run-as before the app next runs, so a scenario never waits on radio-browser.info: on a cold emulator
+/// its first fetch can die in DNS and fail the scenario before playback begins. The shapes are the app's own:
+/// files/stations.json, files/saved-podcasts.json, and the default preferences file MAUI's Preferences reads. A Release
+/// build is not debuggable, so where run-as refuses the seed falls back to adb root and hands the file to the app
+/// (WriteAsRoot).
 /// </summary>
 [Binding]
 public sealed class SeedSteps(Native native, WebView web)
 {
-    /// <summary>The silent stream e2e-run.sh serves from the host loopback; the emulator reaches it as 10.0.2.2.</summary>
-    private const string StreamUrl = "http://10.0.2.2:8765/silence.wav";
+    /// <summary>The silent stream e2e-run.sh serves from the host loopback; adb reverse maps it onto the emulator's own 127.0.0.1.</summary>
+    private const string StreamUrl = "http://127.0.0.1:8765/silence.wav";
+
+    /// <summary>The one show the episode scenarios seed; e2e-run.sh serves its feed beside the silent stream.</summary>
+    internal const string ShowId = "e2e-show-1";
+    internal const string ShowName = "E2E Test Podcast";
+    internal const string FeedUrl = "http://127.0.0.1:8765/podcast-feed.xml";
+
+    /// <summary>The episodes Feeds/podcast-feed.xml lists, in feed order; that file fixes the ids and titles.</summary>
+    internal static readonly (string Id, string Title)[] SeededEpisodes =
+    [
+        ("e2e-ep-1", "E2E Episode One"),
+        ("e2e-ep-2", "E2E Episode Two"),
+        ("e2e-ep-3", "E2E Episode Three"),
+    ];
 
     /// <summary>Two seeded stations; the first is the one a scenario picks and plays.</summary>
     internal static readonly (string Uuid, string Name)[] Seeded =
@@ -49,6 +63,21 @@ public sealed class SeedSteps(Native native, WebView web)
     {
         var package = AppiumSetup.App.Package;
         Write(package, "files/stations.json", JsonSerializer.Serialize(new { FetchedAt = DateTimeOffset.UtcNow, Stations = Seeded.Select(Station) }));
+        AppiumSetup.Adb.Shell("am", "force-stop", package);
+        native.Launch();
+    }
+
+    /// <summary>Seeds the one saved show the episode scenarios open; the store caches the file, so the seed restarts
+    /// the app to make it read again, like the station seeds.</summary>
+    [Given(@"^the device holds a seeded podcast show$")]
+    public void SeedPodcastShow()
+    {
+        var package = AppiumSetup.App.Package;
+        Write(package, "files/saved-podcasts.json", JsonSerializer.Serialize(new
+        {
+            Version = 1,
+            Shows = new[] { new { Id = ShowId, FeedUrl = FeedUrl, Name = ShowName, Author = "E2E", ArtworkUrl = (string?)null } },
+        }));
         AppiumSetup.Adb.Shell("am", "force-stop", package);
         native.Launch();
     }

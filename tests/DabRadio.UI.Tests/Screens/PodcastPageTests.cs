@@ -72,14 +72,16 @@ public class PodcastPageTests : ComponentTestBase
     }
 
     [Test]
-    public void Restores_last_episode_paused()
+    public async Task Restores_last_episode_paused()
     {
-        LastEpisodes.LastEpisode = Episode;
+        Progress.Seed(Episode, 600, 2880); // In progress, 10 minutes in.
 
         var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
 
         Assert.Multiple(() =>
         {
+            Assert.That(Player.CurrentEpisode, Is.EqualTo(Episode), "the cold start restores the in-progress row");
             Assert.That(cut.Find("[data-testid=now-playing]").TextContent, Does.Contain(Episode.Title));
             Assert.That(cut.FindAll("[data-testid=play]"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("[data-testid=stop]"), Is.Empty);
@@ -88,29 +90,31 @@ public class PodcastPageTests : ComponentTestBase
     }
 
     [Test]
-    public void Restores_SkipsTheEpisodeWhenRadioHoldsThePlayer()
+    public async Task Restores_SkipsTheEpisodeWhenRadioHoldsThePlayer()
     {
-        LastEpisodes.LastEpisode = Episode;
+        Progress.Seed(Episode, 600, 2880);
         Player.Show(SampleData.Stations[0]);
 
         Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
 
         Assert.That(Player.CurrentEpisode, Is.Null, "the restored episode would take the player from the station");
     }
 
     [Test]
-    public void Restores_SkipsTheEpisodeWhenOneIsPlaying()
+    public async Task Restores_SkipsTheEpisodeWhenOneIsPlaying()
     {
-        LastEpisodes.LastEpisode = Episode;
+        Progress.Seed(Episode, 600, 2880);
         Player.Play(SampleData.PodcastEpisodes[1]);
 
         Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
 
         Assert.That(Player.CurrentEpisode, Is.EqualTo(SampleData.PodcastEpisodes[1]), "the restore never stops a running stream");
     }
 
     [Test]
-    public async Task Play_StartsTheEpisodeAndSavesItAsTheLastOne()
+    public async Task Play_StartsTheEpisode()
     {
         Player.Show(Episode);
         var cut = Context.Render<PodcastPage>();
@@ -122,8 +126,27 @@ public class PodcastPageTests : ComponentTestBase
         {
             Assert.That(Player.CurrentEpisode, Is.EqualTo(Episode));
             Assert.That(Player.State, Is.EqualTo(PlayerState.Playing));
-            Assert.That(LastEpisodes.Saved, Is.EqualTo(Episode));
             Assert.That(cut.FindAll("[data-testid=stop]"), Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Mark_watch_deletes_progress_and_hides_check()
+    {
+        Player.Show(Episode);
+        Progress.Seed(Episode, 600, 2880);
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+
+        await cut.Find("[data-testid=mark-watched]").ClickAsync();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { Episode.Id }));
+            Assert.That(Progress.Rows.Single().PositionSeconds, Is.EqualTo(0), "marking watched drops any saved place");
+            Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, "the check disappears where it stood, no navigation");
+            Assert.That(cut.Find("[data-testid=now-playing]"), Is.Not.Null);
         });
     }
 
