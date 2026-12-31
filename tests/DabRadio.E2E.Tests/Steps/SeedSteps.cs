@@ -18,13 +18,13 @@ namespace DabRadio.E2E.Tests.Steps;
 [Binding]
 public sealed class SeedSteps(Native native, WebView web)
 {
-    /// <summary>The silent stream e2e-run.sh serves from the host loopback; the emulator reaches it as 10.0.2.2.</summary>
-    private const string StreamUrl = "http://10.0.2.2:8765/silence.wav";
+    /// <summary>The silent stream e2e-run.sh serves from the host loopback; adb reverse maps it onto the emulator's own 127.0.0.1.</summary>
+    private const string StreamUrl = "http://127.0.0.1:8765/silence.wav";
 
     /// <summary>The one show the episode scenarios seed; e2e-run.sh serves its feed beside the silent stream.</summary>
     internal const string ShowId = "e2e-show-1";
     internal const string ShowName = "E2E Test Podcast";
-    internal const string FeedUrl = "http://10.0.2.2:8765/podcast-feed.xml";
+    internal const string FeedUrl = "http://127.0.0.1:8765/podcast-feed.xml";
 
     /// <summary>The episodes Feeds/podcast-feed.xml lists, in feed order; that file fixes the ids and titles.</summary>
     internal static readonly (string Id, string Title)[] SeededEpisodes =

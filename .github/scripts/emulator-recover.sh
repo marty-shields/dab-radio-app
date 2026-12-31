@@ -45,6 +45,10 @@ if ! healthy; then
   echo "::notice title=Emulator::The device answers again."
 fi
 
+# The E2E stream server reaches the emulator through adb reverse on its own loopback, and the mapping dies with a
+# device restart, so it goes up again here, after any recovery.
+timeout 10 adb -s "$serial" reverse tcp:8765 tcp:8765 > /dev/null || fail "adb reverse tcp:8765 tcp:8765 did not take."
+
 if [[ "$reset_server" == reset-server ]]; then
   for package in io.appium.uiautomator2.server io.appium.uiautomator2.server.test; do
     timeout 20 adb -s "$serial" shell am force-stop "$package" > /dev/null 2>&1 || true

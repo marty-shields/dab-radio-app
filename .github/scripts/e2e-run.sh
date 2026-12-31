@@ -25,8 +25,9 @@ for setting in "${settings[@]}"; do
   parameters+=("TestRunParameters.Parameter(name=\"${setting%%=*}\", value=\"${setting#*=}\")")
 done
 
-# The Playback scenarios play a silent stream served from this machine: the emulator reaches the host's loopback as
-# 10.0.2.2 and the seeded stations point there, so a scenario never depends on a third-party stream host or its DNS.
+# The Playback scenarios play a silent stream served from this machine's loopback: adb reverse maps it onto the
+# emulator's own 127.0.0.1 (the slirp 10.0.2.2 relay is flaky on some dev machines), so a scenario never depends on
+# a third-party stream host or its DNS.
 stream_dir=$(mktemp -d)
 python3 - "$stream_dir/silence.wav" <<'PY'
 import struct, sys
@@ -46,7 +47,7 @@ for _ in $(seq 20); do
   curl -sf -o /dev/null http://127.0.0.1:8765/silence.wav && break
   sleep 0.5
 done
-echo "Silent stream: http://127.0.0.1:8765/silence.wav (pid $stream_pid), emulator sees it as 10.0.2.2:8765."
+echo "Silent stream: http://127.0.0.1:8765/silence.wav (pid $stream_pid), adb reverse maps it onto the emulator's own 127.0.0.1:8765."
 if ! curl -sf -o /dev/null http://127.0.0.1:8765/silence.wav; then
   echo "::warning title=E2E::The silent stream server did not come up on 127.0.0.1:8765; playback scenarios will fail."
 fi
@@ -56,6 +57,17 @@ for try in $(seq "$tries"); do
   recover=()
   (( try > 1 )) && recover=(reset-server)
   "$(dirname "$0")/emulator-recover.sh" "$RESULTS" "${recover[@]}" || exit 1
+  # adb reverse maps the stream server onto the emulator's own loopback; the mapping dies with a device restart, so
+  # it goes up before every try. The probe reads from the emulator, where a host-side curl proves nothing: when it
+  # fails, the broken side is the tunnel, not a scenario.
+  timeout 10 adb -s emulator-5554 reverse tcp:8765 tcp:8765 > /dev/null || {
+    echo "::error title=E2E::adb reverse tcp:8765 tcp:8765 failed on emulator-5554."
+    exit 1
+  }
+  if ! probe=$(timeout 15 adb -s emulator-5554 shell 'toybox nc -z -w 3 127.0.0.1 8765' 2>&1); then
+    echo "::error title=E2E::The emulator cannot reach the stream server on 127.0.0.1:8765 through adb reverse: ${probe//$'\r'/}"
+    exit 1
+  fi
   passed=false
   dotnet test tests/DabRadio.E2E.Tests --no-build --filter "$filter" --logger "console;verbosity=detailed" \
     --logger "trx;LogFileName=e2e-$try.trx" --results-directory "$RESULTS/trx" \

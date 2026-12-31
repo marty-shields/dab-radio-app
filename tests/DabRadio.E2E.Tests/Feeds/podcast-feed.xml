@@ -1,34 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The show the Episode Progress scenarios seed (SeedSteps.SeededEpisodes fixes the same ids and titles). e2e-run.sh
-  copies this beside silence.wav and serves the folder at 127.0.0.1:8765, which the emulator reaches as 10.0.2.2:8765,
-  so nothing depends on a third-party feed host. The 300-second silent enclosure gives the tracker a real position to
-  save and the in-progress row its "4 min left"; itunes:duration 05:00 is what an untouched row shows as "5 min".
+  copies this beside silence.wav and serves the folder at 127.0.0.1:8765, and adb reverse maps that port onto the
+  emulator's own loopback, so nothing depends on a third-party feed host. The 300-second silent enclosure gives the
+  tracker a real position to save and the in-progress row its "4 min left"; itunes:duration 05:00 is what an
+  untouched row shows as "5 min".
 -->
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
   <channel>
     <title>E2E Test Podcast</title>
-    <link>http://10.0.2.2:8765/podcast-feed.xml</link>
+    <link>http://127.0.0.1:8765/podcast-feed.xml</link>
     <description>The show the episode-progress E2E scenarios play.</description>
     <item>
       <title>E2E Episode One</title>
       <guid>e2e-ep-1</guid>
       <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
-      <enclosure url="http://10.0.2.2:8765/silence.wav" type="audio/wav" />
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
       <itunes:duration>05:00</itunes:duration>
     </item>
     <item>
       <title>E2E Episode Two</title>
       <guid>e2e-ep-2</guid>
       <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
-      <enclosure url="http://10.0.2.2:8765/silence.wav" type="audio/wav" />
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
       <itunes:duration>05:00</itunes:duration>
     </item>
     <item>
       <title>E2E Episode Three</title>
       <guid>e2e-ep-3</guid>
       <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
-      <enclosure url="http://10.0.2.2:8765/silence.wav" type="audio/wav" />
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
       <itunes:duration>05:00</itunes:duration>
     </item>
   </channel>
