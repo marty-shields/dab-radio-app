@@ -1,0 +1,10 @@
+/* The Favourites-style block keeps the kit's rows contiguous. */
+.podcast-episodes {
+    display: flex;
+    flex-direction: column;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+}

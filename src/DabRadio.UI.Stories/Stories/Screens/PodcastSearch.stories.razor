@@ -1,0 +1,59 @@
+@using DabRadio.Core.Domain
+@using DabRadio.UI.Screens
+@using DabRadio.UI.Stories
+@attribute [Stories(StoryTitles.Prefix + "/Screens/PodcastSearch")]
+
+<Stories TComponent="PodcastSearchView" Layout="typeof(PhoneLayout)">
+
+    <Story Name="Results">
+        <Template>
+            <PodcastSearchView
+                Favourites="@Favourites"
+                Results="@SampleData.PodcastShows"
+                Search="software"
+                OnSearchChanged="_ => { }"
+                OnRetry="_ => { }"
+                OnBack="_ => { }"
+                OnPick="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Zero matches">
+        <Template>
+            <PodcastSearchView
+                Favourites="@NoShows"
+                Results="@NoShows"
+                Search="zzz"
+                OnSearchChanged="_ => { }"
+                OnRetry="_ => { }"
+                OnBack="_ => { }"
+                OnPick="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Load failed">
+        <Template>
+            <PodcastSearchView
+                Favourites="@NoShows"
+                Results="@NoShows"
+                Search="software"
+                Failed="true"
+                OnSearchChanged="_ => { }"
+                OnRetry="_ => { }"
+                OnBack="_ => { }"
+                OnPick="_ => { }" />
+        </Template>
+    </Story>
+
+</Stories>
+
+@code {
+    private static readonly IReadOnlyList<PodcastShow> NoShows = Array.Empty<PodcastShow>();
+
+    /// <summary>The two shows the Favourites group leads with, in save order; the view shows them alphabetically.</summary>
+    private static readonly IReadOnlyList<PodcastShow> Favourites =
+    [
+        SampleData.PodcastShows.First(s => s.Id == "show-unscripted"),
+        SampleData.PodcastShows.First(s => s.Id == "show-daily-build"),
+    ];
+}

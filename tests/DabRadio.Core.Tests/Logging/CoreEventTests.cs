@@ -24,5 +24,7 @@ public class CoreEventTests
             [CoreEvent.CacheFailed] = 1103,
             [CoreEvent.FavouritesReadFailed] = 1201,
             [CoreEvent.FavouritesWriteFailed] = 1202,
+            [CoreEvent.PodcastFavouritesReadFailed] = 1301,
+            [CoreEvent.PodcastFavouritesWriteFailed] = 1302,
         }));
 }

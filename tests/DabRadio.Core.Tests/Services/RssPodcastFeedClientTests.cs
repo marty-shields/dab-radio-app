@@ -1,0 +1,148 @@
+using System.Net;
+using System.Text;
+using DabRadio.Core.Domain;
+using DabRadio.Core.Services;
+
+namespace DabRadio.Core.Tests.Services;
+
+public class RssPodcastFeedClientTests
+{
+    private static readonly PodcastShow Show = new("show-1", "https://feeds.example/show.xml", "The Daily Build", "Software", null);
+
+    [Test]
+    public async Task Load_maps_the_items_to_episodes_in_feed_order()
+    {
+        var handler = new StubHandler(Feed("""
+            <item>
+              <title>Ep 118</title>
+              <guid>ep-118</guid>
+              <pubDate>Wed, 28 Jan 2026 09:00:00 GMT</pubDate>
+              <itunes:duration>48:00</itunes:duration>
+              <enclosure url="https://media.example/ep-118.mp3" type="audio/mpeg"/>
+            </item>
+            <item>
+              <title>Ep 117</title>
+              <guid>ep-117</guid>
+              <pubDate>Wed, 21 Jan 2026 09:00:00 GMT</pubDate>
+              <enclosure url="https://media.example/ep-117.mp3" type="audio/mpeg"/>
+            </item>
+            """));
+        using var client = new RssPodcastFeedClient(handler);
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Loaded(), Is.EqualTo(new[]
+        {
+            new PodcastEpisode("ep-118", "show-1", "The Daily Build", "Ep 118",
+                new DateTimeOffset(2026, 1, 28, 9, 0, 0, TimeSpan.Zero), "48:00", "https://media.example/ep-118.mp3"),
+            new PodcastEpisode("ep-117", "show-1", "The Daily Build", "Ep 117",
+                new DateTimeOffset(2026, 1, 21, 9, 0, 0, TimeSpan.Zero), null, "https://media.example/ep-117.mp3"),
+        }), "feed order, the show's identity on each, and no duration when the item has none");
+    }
+
+    [Test]
+    public async Task Load_skips_items_without_a_title_or_a_usable_enclosure()
+    {
+        var handler = new StubHandler(Feed("""
+            <item>
+              <title>No enclosure</title>
+              <guid>a</guid>
+            </item>
+            <item>
+              <guid>b</guid>
+              <enclosure url="https://media.example/b.mp3"/>
+            </item>
+            <item>
+              <title>ftp enclosure</title>
+              <guid>c</guid>
+              <enclosure url="ftp://media.example/c.mp3"/>
+            </item>
+            <item>
+              <title>Ep 116</title>
+              <guid>ep-116</guid>
+              <enclosure url="https://media.example/ep-116.mp3"/>
+            </item>
+            """));
+        using var client = new RssPodcastFeedClient(handler);
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Loaded().Select(e => e.Id), Is.EqualTo(new[] { "ep-116" }));
+    }
+
+    [Test]
+    public async Task Load_uses_the_enclosure_as_the_id_when_there_is_no_guid()
+    {
+        var handler = new StubHandler(Feed("""
+            <item>
+              <title>Ep 115</title>
+              <enclosure url="https://media.example/ep-115.mp3"/>
+            </item>
+            """));
+        using var client = new RssPodcastFeedClient(handler);
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Loaded().Single().Id, Is.EqualTo("https://media.example/ep-115.mp3"));
+    }
+
+    [Test]
+    public async Task Load_reads_a_duration_outside_the_itunes_namespace()
+    {
+        var handler = new StubHandler(Feed("""
+            <item>
+              <title>Ep 114</title>
+              <guid>ep-114</guid>
+              <duration>52:00</duration>
+              <enclosure url="https://media.example/ep-114.mp3"/>
+            </item>
+            """));
+        using var client = new RssPodcastFeedClient(handler);
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Loaded().Single().Duration, Is.EqualTo("52:00"), "matched by local name, whatever the namespace");
+    }
+
+    [Test]
+    public async Task Load_returns_failed_when_the_request_fails()
+    {
+        using var client = new RssPodcastFeedClient(new StubHandler(null, new HttpRequestException("down")));
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
+    [Test]
+    public async Task Load_returns_failed_when_the_body_is_not_xml()
+    {
+        using var client = new RssPodcastFeedClient(new StubHandler("<not closed>"));
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
+    private static string Feed(string items) =>
+        $"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>The Daily Build</title>{items}</channel></rss>""";
+
+    private sealed class StubHandler(string? body, Exception? error = null) : HttpMessageHandler
+    {
+        public HttpRequestMessage? Request { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Request = request;
+            if (error is not null)
+            {
+                throw error;
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body!, Encoding.UTF8, "application/rss+xml"),
+            });
+        }
+    }
+}

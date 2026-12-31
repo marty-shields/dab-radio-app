@@ -1,0 +1,101 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DabRadio.Core.Domain;
+
+namespace DabRadio.Core.Services;
+
+/// <summary>Reads podcast shows from iTunes' public search API (no key). Logging is the caller's: a failure comes back as <see cref="ReadFailed"/>.</summary>
+public sealed partial class ItunesSearchClient : IPodcastSearchClient, IDisposable
+{
+    private const string SearchBase = "https://itunes.apple.com/search";
+    private const string LookupBase = "https://itunes.apple.com/lookup";
+
+    /// <summary>iTunes serves up to 200 results a page; 25 is one screen of rows.</summary>
+    private const int ResultLimit = 25;
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+    private readonly HttpClient http;
+
+    public ItunesSearchClient()
+        : this(new HttpClientHandler())
+    {
+    }
+
+    internal ItunesSearchClient(HttpMessageHandler handler)
+    {
+        http = new HttpClient(handler);
+        http.Timeout = TimeSpan.FromSeconds(15);
+    }
+
+    /// <summary>Releases the client's HTTP connection.</summary>
+    public void Dispose() => http.Dispose();
+
+    public async Task<ReadResult<IReadOnlyList<PodcastShow>>> SearchAsync(string term, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            return new ReadResult<IReadOnlyList<PodcastShow>>([]);
+        }
+
+        var uri = $"{SearchBase}?term={Uri.EscapeDataString(term.Trim())}&media=podcast&limit={ResultLimit}";
+        var results = await GetAsync(uri, cancellationToken);
+        if (results is null)
+        {
+            return new ReadFailed();
+        }
+
+        var shows = ToShows(results.Rows);
+        return new ReadResult<IReadOnlyList<PodcastShow>>(shows);
+    }
+
+    public async Task<ReadResult<PodcastShow>> GetShowAsync(string showId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(showId))
+        {
+            return new ReadFailed("No show id");
+        }
+
+        var results = await GetAsync($"{LookupBase}?id={Uri.EscapeDataString(showId.Trim())}", cancellationToken);
+        List<PodcastShow> shows = results is null ? [] : ToShows(results.Rows);
+        return shows.Count == 0 ? new ReadFailed("iTunes found no such podcast") : new ReadResult<PodcastShow>(shows[0]);
+    }
+
+    private async Task<Results?> GetAsync(string uri, CancellationToken cancellationToken)
+    {
+        Results? results;
+        try
+        {
+            results = await http.GetFromJsonAsync<Results>(uri, Json, cancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException)
+        {
+            return null;
+        }
+
+        return results;
+    }
+
+    private static List<PodcastShow> ToShows(IReadOnlyList<Row>? rows)
+    {
+        if (rows is null)
+        {
+            return [];
+        }
+
+        return rows
+            .Where(row => !string.IsNullOrWhiteSpace(row.Id) && !string.IsNullOrWhiteSpace(row.Name) && !string.IsNullOrWhiteSpace(row.FeedUrl))
+            .Select(row => new PodcastShow(row.Id!, row.FeedUrl!.Trim(), row.Name!.Trim(), row.Author, row.ArtworkUrl))
+            .ToList();
+    }
+
+    private sealed record Results(
+        [property: JsonPropertyName("results")] IReadOnlyList<Row>? Rows);
+
+    private sealed record Row(
+        [property: JsonPropertyName("collectionId")] string? Id,
+        [property: JsonPropertyName("collectionName")] string? Name,
+        [property: JsonPropertyName("artistName")] string? Author,
+        [property: JsonPropertyName("feedUrl")] string? FeedUrl,
+        [property: JsonPropertyName("artworkUrl600")] string? ArtworkUrl);
+}

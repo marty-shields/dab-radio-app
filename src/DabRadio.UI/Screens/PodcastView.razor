@@ -1,0 +1,138 @@
+<AppScreen Title="Podcasts" NavItems="@NavDestinations.Items" Current="@NavDestinations.Podcasts" AddLabel="Search" AddIcon="IconName.Search"
+           OnNavigate="OnNavigate" OnAdd="OnAdd">
+    <Actions>
+        <IconButton Icon="IconName.Settings" AriaLabel="Settings" TestId="settings" OnClick="OnOpenSettings" />
+    </Actions>
+    <ChildContent>
+    <div class="podcasts">
+        @if (Episode is null)
+        {
+            <EmptyState Message="No episode selected" Hint="Use the Search button to find a podcast and pick an episode" TestId="podcast-idle" />
+        }
+        else
+        {
+            <Card TestId="now-playing">
+                <div class="favourite-row">
+                    <IconButton Icon="@(IsFavourite ? IconName.StarFilled : IconName.Star)"
+                                AriaLabel="@(IsFavourite ? "Saved" : "Save show")"
+                                TestId="favourite"
+                                OnClick="OnToggleFavourite" />
+                </div>
+                <div class="playing">
+                    <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                    <Typography Variant="TextVariant.Heading" As="TextElement.H2" TestId="episode-name">@Episode.Title</Typography>
+                    @if (Meta is { Length: > 0 } meta)
+                    {
+                        <Typography Variant="TextVariant.MutedSmall" TestId="episode-details">@meta</Typography>
+                    }
+                    @if (State == PlayerState.Buffering)
+                    {
+                        <Spinner Label="Buffering…" TestId="podcast-buffering" />
+                    }
+                    else if (State == PlayerState.Failed)
+                    {
+                        <div data-testid="podcast-error">
+                            <Typography Variant="TextVariant.MutedSmall">Playback failed</Typography>
+                            <Typography Variant="TextVariant.MutedSmall" TestId="podcast-error-reason">@ErrorReason</Typography>
+                            <IconButton Icon="IconName.Play" Style="IconButtonStyle.Filled" AriaLabel="Retry" TestId="podcast-retry" OnClick="() => OnPlay.InvokeAsync(Episode!)" />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="transport">
+                            @if (State == PlayerState.Playing)
+                            {
+                                <IconButton Icon="IconName.Pause" Style="IconButtonStyle.Filled" AriaLabel="Pause" TestId="stop" OnClick="OnStop" />
+                            }
+                            else
+                            {
+                                <IconButton Icon="IconName.Play" Style="IconButtonStyle.Filled" AriaLabel="Play" TestId="play" OnClick="() => OnPlay.InvokeAsync(Episode!)" />
+                            }
+                        </div>
+                    }
+                </div>
+            </Card>
+        }
+        @if (Favourites.Count > 0)
+        {
+            <div class="section">
+                <SectionHeader Title="Favourites" />
+                @foreach (var show in Favourites.OrderBy(show => show.Name, StringComparer.Ordinal))
+                {
+                    <ListRow Text="@show.Name" Detail="@show.Author" TestId="@($"podcast-{show.Id}")" OnClick="() => OnOpenShow.InvokeAsync(show)" />
+                }
+            </div>
+        }
+    </div>
+    </ChildContent>
+</AppScreen>
+
+@code {
+    /// <summary>The playing episode, or null before one is chosen.</summary>
+    [Parameter]
+    public PodcastEpisode? Episode { get; set; }
+
+    /// <summary>What the player is doing with the playing episode.</summary>
+    [Parameter]
+    public PlayerState State { get; set; }
+
+    /// <summary>True when the playing episode's show is saved as a favourite; the star shows filled.</summary>
+    [Parameter]
+    public bool IsFavourite { get; set; }
+
+    /// <summary>Error reason when failed.</summary>
+    [Parameter]
+    public string? ErrorReason { get; set; }
+
+    /// <summary>Saved shows under the card, alphabetical; the section hides when the list is empty.</summary>
+    [Parameter]
+    public IReadOnlyList<PodcastShow> Favourites { get; set; } = [];
+
+    /// <summary>Raised when Play is tapped; carries the playing episode.</summary>
+    [Parameter]
+    public EventCallback<PodcastEpisode> OnPlay { get; set; }
+
+    /// <summary>Raised when the star is tapped; toggles the playing episode's show's saved state.</summary>
+    [Parameter]
+    public EventCallback OnToggleFavourite { get; set; }
+
+    /// <summary>Raised when Pause is tapped.</summary>
+    [Parameter]
+    public EventCallback OnStop { get; set; }
+
+    /// <summary>Raised when the bottom-nav tab is tapped; carries the tab.</summary>
+    [Parameter]
+    public EventCallback<BottomNavItem> OnNavigate { get; set; }
+
+    /// <summary>Raised when the bar's raised Search button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnAdd { get; set; }
+
+    /// <summary>Raised when a favourites row is tapped; carries the show.</summary>
+    [Parameter]
+    public EventCallback<PodcastShow> OnOpenShow { get; set; }
+
+    /// <summary>Raised when the top-bar Settings button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnOpenSettings { get; set; }
+
+    /// <summary>The card's detail line: show · date · duration, omitting the parts the episode does not carry.</summary>
+    private string? Meta
+    {
+        get
+        {
+            var parts = new List<string>(3) { Episode!.ShowName };
+            if (Episode.PublishedText is { } published)
+            {
+                parts.Add(published);
+            }
+
+            if (Episode.DurationText is { } duration)
+            {
+                parts.Add(duration);
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+}

@@ -19,10 +19,10 @@
     private IReadOnlyList<Station> live = [];
     private bool disposed;
 
-    /// <summary>A cold start restores the last tuned station paused, never autoplaying.</summary>
+    /// <summary>A cold start restores the last tuned station paused, never autoplaying, and only when no episode holds the player.</summary>
     protected override void OnInitialized()
     {
-        if (Player.Current is null && Store.LastStation is { } last)
+        if (Player.Current is null && Player.CurrentEpisode is null && Store.LastStation is { } last)
         {
             Player.Show(last);
         }
@@ -70,10 +70,14 @@
         }
     }
 
-    /// <summary>Both tabs stay on this screen until the podcast player lands: Radio is already current and the
-    /// Podcasts tab is inert, so a tapped tab changes nothing.</summary>
+    /// <summary>Tapping a tab shows its screen; the Radio tab is this one, so only Podcasts navigates.</summary>
     private void OnNavigateTab(BottomNavItem item)
     {
+        var route = NavDestinations.RouteFor(item);
+        if (route != "/")
+        {
+            Nav.NavigateTo(route);
+        }
     }
 
     private async Task LoadLiveAsync()

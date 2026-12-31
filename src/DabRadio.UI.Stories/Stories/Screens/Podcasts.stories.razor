@@ -1,0 +1,40 @@
+@using DabRadio.Core.Domain
+@using DabRadio.Core.Services
+@using DabRadio.UI.Screens
+@using DabRadio.UI.Stories
+@using static DabRadio.Core.Services.PlayerState
+@attribute [Stories(StoryTitles.Prefix + "/Screens/Podcasts")]
+
+<Stories TComponent="PodcastView" Layout="typeof(PhoneLayout)">
+
+    <Story Name="Playing">
+        <Template>
+            <PodcastView
+                Episode="@SampleData.PodcastEpisodes[0]"
+                State="@Playing"
+                IsFavourite="true"
+                Favourites="@SampleData.PodcastShows"
+                OnPlay="_ => { }"
+                OnToggleFavourite="_ => { }"
+                OnStop="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }"
+                OnOpenShow="_ => { }"
+                OnOpenSettings="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Empty">
+        <Template>
+            <PodcastView
+                OnPlay="_ => { }"
+                OnToggleFavourite="_ => { }"
+                OnStop="_ => { }"
+                OnNavigate="_ => { }"
+                OnAdd="_ => { }"
+                OnOpenShow="_ => { }"
+                OnOpenSettings="_ => { }" />
+        </Template>
+    </Story>
+
+</Stories>

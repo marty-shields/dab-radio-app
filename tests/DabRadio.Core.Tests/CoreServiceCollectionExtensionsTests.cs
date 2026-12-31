@@ -18,6 +18,8 @@ public class CoreServiceCollectionExtensionsTests
             (typeof(IRadioBrowserClient), typeof(RadioBrowserClient), ServiceLifetime.Singleton),
             (typeof(StationCache), (Type?)null, ServiceLifetime.Singleton),
             (typeof(IStationCache), (Type?)null, ServiceLifetime.Singleton),
+            (typeof(IPodcastSearchClient), typeof(ItunesSearchClient), ServiceLifetime.Singleton),
+            (typeof(IPodcastFeedClient), typeof(RssPodcastFeedClient), ServiceLifetime.Singleton),
         }));
     }
 

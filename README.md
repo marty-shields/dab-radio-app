@@ -41,6 +41,13 @@ It's built for one person and one phone: no accounts, no sign-up.
 - Pull to refresh re-fetches the list; the list is cached for a day, so the app opens fast and works offline.
 - Tap a station to play it.
 
+### Podcasts
+
+- A second tab: the Podcasts screen shows the episode you're playing, with the show, its date and its duration.
+- Search podcasts on iTunes, save the shows you like as favourites, and pick an episode from the show's feed.
+- Episodes play on the same player as the radio: starting one stops the radio, and vice versa.
+- The last episode you played is restored when the app opens, paused: nothing plays until you press play.
+
 ### Settings
 
 - Theme follows the phone; Light and Dark can be set by hand.
@@ -115,7 +122,7 @@ src/
   DabRadio.UI/               Razor class library: screens and the few app-only components; no custom UI elements, the shared kit is the Shields.UI package
   DabRadio.UI.Stories/       Razor class library: the BlazingStory stories, story pages and sample data (the shell is the Shields.UI.Stories package)
   DabRadio.UI.Stories.Host/  BlazingStory site that serves the stories
-  DabRadio.Core/             Station list client, cache, last-station store and the player seam
+  DabRadio.Core/             Station and podcast clients, caches, stores and the player seam
 tests/
   DabRadio.Core.Tests/       NUnit tests for Core
   DabRadio.UI.Tests/         bUnit tests for components and screens; design checks from the Shields.UI.Testing package

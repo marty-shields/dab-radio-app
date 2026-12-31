@@ -10,7 +10,9 @@ namespace DabRadio.UI.Tests;
 /// <summary>
 /// Creates a fresh bUnit context for each test with the UI's services (<see cref="UiServiceCollectionExtensions.AddUi"/>),
 /// a <see cref="FakeTimeProvider"/> that never moves, a <see cref="FakeStationPlayer"/>, a <see cref="FakeStationCache"/>,
-/// a <see cref="FakeLastStationStore"/> and a <see cref="SampleSavedStationStore"/>, all of which tests may replace or set up.
+/// a <see cref="FakeLastStationStore"/>, a <see cref="SampleSavedStationStore"/>, a <see cref="SampleSavedPodcastStore"/>,
+/// a <see cref="FakeLastEpisodeStore"/>, a <see cref="FakePodcastSearchClient"/> and a <see cref="FakePodcastFeedClient"/>,
+/// all of which tests may replace or set up.
 /// </summary>
 public abstract class ComponentTestBase
 {
@@ -28,6 +30,18 @@ public abstract class ComponentTestBase
     /// <summary>The saved-stations store the rendered pages use; empty unless a test saves into it.</summary>
     protected SampleSavedStationStore SavedStations { get; private set; } = null!;
 
+    /// <summary>The saved-podcasts store the rendered pages use; empty unless a test saves into it.</summary>
+    protected SampleSavedPodcastStore SavedPodcasts { get; private set; } = null!;
+
+    /// <summary>The last-episode store the rendered pages use; holds nothing unless a test sets <see cref="FakeLastEpisodeStore.LastEpisode"/>.</summary>
+    protected FakeLastEpisodeStore LastEpisodes { get; private set; } = null!;
+
+    /// <summary>The iTunes search the rendered pages use; the sample shows unless a test makes it fail or change it.</summary>
+    protected FakePodcastSearchClient PodcastSearch { get; private set; } = null!;
+
+    /// <summary>The feed the rendered pages use; the sample episodes unless a test makes it fail or change it.</summary>
+    protected FakePodcastFeedClient PodcastFeed { get; private set; } = null!;
+
     [SetUp]
     public void CreateContext()
     {
@@ -36,12 +50,20 @@ public abstract class ComponentTestBase
         Cache = new FakeStationCache();
         Store = new FakeLastStationStore();
         SavedStations = new SampleSavedStationStore();
+        SavedPodcasts = new SampleSavedPodcastStore();
+        LastEpisodes = new FakeLastEpisodeStore();
+        PodcastSearch = new FakePodcastSearchClient();
+        PodcastFeed = new FakePodcastFeedClient();
         Context.Services.AddUi();
         Context.Services.AddSingleton<TimeProvider>(new FakeTimeProvider());
         Context.Services.AddSingleton<IStationPlayer>(Player);
         Context.Services.AddSingleton<IStationCache>(Cache);
         Context.Services.AddSingleton<ILastStationStore>(Store);
         Context.Services.AddSingleton<ISavedStationStore>(SavedStations);
+        Context.Services.AddSingleton<ISavedPodcastStore>(SavedPodcasts);
+        Context.Services.AddSingleton<ILastEpisodeStore>(LastEpisodes);
+        Context.Services.AddSingleton<IPodcastSearchClient>(PodcastSearch);
+        Context.Services.AddSingleton<IPodcastFeedClient>(PodcastFeed);
         Context.Services.AddSingleton<IAppVersion>(new SampleAppVersion());
     }
 

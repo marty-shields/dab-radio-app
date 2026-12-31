@@ -1,0 +1,147 @@
+using DabRadio.UI.Logging;
+using DabRadio.UI.Screens;
+using DabRadio.UI.Stories.Samples;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+
+namespace DabRadio.UI.Tests.Screens;
+
+/// <summary>Podcast search runs the iTunes search as the field changes: results as rows under the saved-shows group, a failure with retry, and a tap opening the show's episodes.</summary>
+public class PodcastSearchPageTests : ComponentTestBase
+{
+    private FakeLogger<PodcastSearchPage> logger = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        logger = new FakeLogger<PodcastSearchPage>();
+        Context.Services.AddSingleton<ILogger<PodcastSearchPage>>(logger);
+    }
+
+    [Test]
+    public void Opens_ShowsTheFavouritesGroupAlone()
+    {
+        SavedPodcasts.Save(SampleData.PodcastShows[2]); // Software Unscripted.
+        var cut = Context.Render<PodcastSearchPage>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Has.Count.EqualTo(1), "An empty field searches nothing.");
+            Assert.That(PodcastSearch.Searches, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task Search_RunsTheQuery_and_shows_the_results()
+    {
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("software");
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PodcastSearch.LastTerm, Is.EqualTo("software"));
+            Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Has.Count.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task Search_ExcludesSavedShows_from_the_results()
+    {
+        SavedPodcasts.Save(SampleData.PodcastShows[2]); // Software Unscripted, also a result.
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("software");
+        await WaitForRendererAsync();
+
+        var rows = cut.FindAll("[data-testid^=podcast-show-]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows, Has.Count.EqualTo(3), "The saved show appears once, in its group.");
+            Assert.That(rows[0].GetAttribute("data-testid"), Is.EqualTo("podcast-show-unscripted"), "The Favourites group leads.");
+        });
+    }
+
+    [Test]
+    public async Task Search_emptied_ClearsTheResults()
+    {
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("software");
+        await WaitForRendererAsync();
+        cut.Find("[data-testid=podcast-search]").Input("");
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Is.Empty, "The results go with the term.");
+            Assert.That(PodcastSearch.Searches, Is.EqualTo(1), "An empty field starts no search.");
+        });
+    }
+
+    [Test]
+    public async Task SearchFailed_ShowsLoadFailed_logs_and_retry_rerunsTheQuery()
+    {
+        PodcastSearch.Fails = true;
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("software");
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=podcasts-failed-error]"), Is.Not.Null);
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(UiEvent.PodcastsSearchFailed));
+        });
+
+        PodcastSearch.Fails = false;
+        cut.Find("[data-testid=podcasts-failed-retry]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PodcastSearch.Searches, Is.EqualTo(2), "Try again re-runs the query the field holds.");
+            Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Has.Count.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task Zero_matches_ShowsTheEmptyState()
+    {
+        PodcastSearch.Results = [];
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("zzz");
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=podcasts-empty-message]").TextContent, Is.EqualTo("No podcasts match"));
+    }
+
+    [Test]
+    public async Task Row_TapOpensTheEpisodes()
+    {
+        var nav = Context.Services.GetRequiredService<NavigationManager>();
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("software");
+        await WaitForRendererAsync();
+        cut.Find("[data-testid=podcast-show-hacking]").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(nav.Uri, Does.EndWith("/podcasts/episodes/show-hacking"));
+    }
+
+    [Test]
+    public void Back_ReturnsToThePodcastsTab()
+    {
+        var nav = Context.Services.GetRequiredService<NavigationManager>();
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=back]").Click();
+
+        Assert.That(nav.Uri, Does.EndWith("/podcasts"));
+    }
+}
