@@ -21,7 +21,7 @@ public class HomeViewTests : ComponentTestBase
         var markup = cut.Markup;
         Assert.Multiple(() =>
         {
-            Assert.That(markup, Does.Contain("home-error"));
+            Assert.That(markup, Does.Contain("data-testid=\"home-error\""));
             Assert.That(markup, Does.Contain("home-error-reason"));
             Assert.That(markup, Does.Contain("home-retry"));
             Assert.That(markup, Does.Contain("Stream unavailable"));

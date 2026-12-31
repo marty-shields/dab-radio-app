@@ -32,7 +32,7 @@
                     }
                     else if (State == PlayerState.Failed)
                     {
-                        <div TestId="home-error">
+                        <div data-testid="home-error">
                             <Typography Variant="TextVariant.MutedSmall">Playback failed</Typography>
                             <Typography Variant="TextVariant.MutedSmall" TestId="home-error-reason">@ErrorReason</Typography>
                             <IconButton Icon="IconName.Play" Style="IconButtonStyle.Filled" AriaLabel="Retry" TestId="home-retry" OnClick="() => OnPlay.InvokeAsync(Station!)" />

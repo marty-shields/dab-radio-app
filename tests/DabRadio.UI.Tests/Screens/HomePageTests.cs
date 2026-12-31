@@ -50,7 +50,7 @@ public class HomePageTests : ComponentTestBase
         Player.SetState(PlayerState.Failed, "Stream unavailable");
         await WaitForRendererAsync();
 
-        Assert.That(cut.Markup, Does.Contain("home-error"));
+        Assert.That(cut.Markup, Does.Contain("data-testid=\"home-error\""));
         Assert.That(cut.Markup, Does.Contain("Stream unavailable"));
     }
 
