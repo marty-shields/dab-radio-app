@@ -55,6 +55,31 @@ public class HomePageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task Failure_after_buffering_replaces_the_spinner_with_the_error_card()
+    {
+        Store.LastStation = Last;
+        var cut = Context.Render<HomePage>();
+
+        Player.SetState(PlayerState.Buffering);
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=home-buffering]"), Is.Not.Null, "The retry window keeps the card on the spinner.");
+            Assert.That(cut.FindAll("[data-testid=home-error]"), Is.Empty);
+        });
+
+        Player.SetState(PlayerState.Failed, "Connection failure");
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid=home-buffering]"), Is.Empty, "Failed ends the retry window.");
+            Assert.That(cut.Find("[data-testid=home-error-reason]").TextContent, Is.EqualTo("Connection failure"));
+        });
+    }
+
+    [Test]
     public void Idle_ShowsTheEmptyState()
     {
         var cut = Context.Render<HomePage>();
