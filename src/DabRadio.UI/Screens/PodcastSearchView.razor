@@ -1,0 +1,86 @@
+<AppScreen Title="Podcasts" OnBack="OnBack">
+    <Toolbar>
+        <div class="toolbar-row">
+            <SearchField Value="@Search" ValueChanged="OnSearchChanged" Placeholder="Search podcasts" AriaLabel="Search podcasts" TestId="podcast-search" />
+        </div>
+    </Toolbar>
+    <ChildContent>
+    <div class="podcast-search">
+        @if (Loading)
+        {
+            <Spinner Label="Loading podcasts…" TestId="podcasts-loading" />
+        }
+        else if (Failed)
+        {
+            <LoadFailed Message="Couldn't load the podcasts" OnRetry="OnRetry" RetryVariant="ButtonVariant.Secondary" TestId="podcasts-failed" />
+        }
+        else if (Unsaved.Count == 0 && Favourites.Count == 0)
+        {
+            <EmptyState Message="No podcasts match" TestId="podcasts-empty" />
+        }
+        else
+        {
+            @if (Favourites.Count > 0)
+            {
+                <div class="section">
+                    <SectionHeader Title="Favourites" />
+                    @foreach (var show in Favourites.OrderBy(show => show.Name, StringComparer.Ordinal))
+                    {
+                        <ListRow Text="@show.Name" Detail="@show.Author" TestId="@($"podcast-{show.Id}")" OnClick="() => OnPick.InvokeAsync(show)" />
+                    }
+                </div>
+            }
+            @if (Unsaved.Count > 0)
+            {
+                <div class="section">
+                    @foreach (var show in Unsaved)
+                    {
+                        <ListRow Text="@show.Name" Detail="@show.Author" TestId="@($"podcast-{show.Id}")" OnClick="() => OnPick.InvokeAsync(show)" />
+                    }
+                </div>
+            }
+        }
+    </div>
+    </ChildContent>
+</AppScreen>
+
+@code {
+    /// <summary>The saved shows, shown as the leading Favourites group and excluded from <see cref="Results"/>.</summary>
+    [Parameter]
+    public IReadOnlyList<PodcastShow> Favourites { get; set; } = [];
+
+    /// <summary>The iTunes search hits, in the order iTunes returned them.</summary>
+    [Parameter]
+    public IReadOnlyList<PodcastShow> Results { get; set; } = [];
+
+    /// <summary>The search text typed into the toolbar field.</summary>
+    [Parameter]
+    public string Search { get; set; } = "";
+
+    /// <summary>True while the search is being fetched.</summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>True when the search failed and nothing is shown.</summary>
+    [Parameter]
+    public bool Failed { get; set; }
+
+    /// <summary>Raised as the search text changes.</summary>
+    [Parameter]
+    public EventCallback<string> OnSearchChanged { get; set; }
+
+    /// <summary>Raised when the failed state's Try again button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    /// <summary>Raised when the back button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+
+    /// <summary>Raised when a show row is tapped; carries the show.</summary>
+    [Parameter]
+    public EventCallback<PodcastShow> OnPick { get; set; }
+
+    /// <summary>The results without the saved shows, which the Favourites group already shows.</summary>
+    private IReadOnlyList<PodcastShow> Unsaved => Results.Where(result => !Favourites.Any(favourite => favourite.Id == result.Id)).ToList();
+}

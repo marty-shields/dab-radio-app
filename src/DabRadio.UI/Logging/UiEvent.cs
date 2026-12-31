@@ -17,4 +17,13 @@ internal enum UiEvent
 
     /// <summary><see cref="Screens.SettingsPage"/>: saving the theme failed; the previous choice stays selected.</summary>
     ThemeSaveFailed = 2203,
+
+    /// <summary><see cref="Screens.PodcastSearchPage"/>: the iTunes search failed.</summary>
+    PodcastsSearchFailed = 2301,
+
+    /// <summary><see cref="Screens.PodcastEpisodesPage"/>: the show could not be resolved, or its feed failed to load.</summary>
+    PodcastEpisodesLoadFailed = 2302,
+
+    /// <summary><see cref="Screens.PodcastPage"/>: the show of the playing episode could not be looked up to save it.</summary>
+    PodcastShowSaveFailed = 2303,
 }

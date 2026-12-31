@@ -93,7 +93,8 @@ public sealed partial class PlaybackSessionService : MediaSessionService
     {
         try
         {
-            var title = IPlatformApplication.Current?.Services?.GetService<Media3StationPlayer>()?.Current?.Name ?? "DAB Radio";
+            var player = IPlatformApplication.Current?.Services?.GetService<Media3StationPlayer>();
+            var title = player?.CurrentEpisode?.Title ?? player?.Current?.Name ?? "DAB Radio";
             var toggle = PendingIntent.GetBroadcast(
                 this,
                 0,
@@ -126,9 +127,13 @@ public sealed partial class PlaybackSessionService : MediaSessionService
         {
             player.Stop();
         }
-        else if (player.Current is not null)
+        else if (player.CurrentEpisode is { } episode)
         {
-            player.Play(player.Current);
+            player.Play(episode);
+        }
+        else if (player.Current is { } station)
+        {
+            player.Play(station);
         }
     }
 

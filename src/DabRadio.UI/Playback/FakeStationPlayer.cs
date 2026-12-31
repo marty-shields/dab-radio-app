@@ -3,10 +3,12 @@ using DabRadio.Core.Services;
 
 namespace DabRadio.UI.Playback;
 
-/// <summary>The stub player: holds the tuned station and its state and makes no sound. The follow-up task replaces it with a real player behind <see cref="IStationPlayer"/>.</summary>
+/// <summary>The stub player: holds the tuned station or episode and its state and makes no sound; one stream at a time, each replacing the other.</summary>
 public sealed class FakeStationPlayer : IStationPlayer
 {
     public Station? Current { get; private set; }
+
+    public PodcastEpisode? CurrentEpisode { get; private set; }
 
     public PlayerState State { get; private set; } = PlayerState.Stopped;
 
@@ -17,6 +19,16 @@ public sealed class FakeStationPlayer : IStationPlayer
     public void Play(Station station)
     {
         Current = station;
+        CurrentEpisode = null;
+        ErrorReason = null;
+        State = PlayerState.Playing;
+        StateChanged?.Invoke();
+    }
+
+    public void Play(PodcastEpisode episode)
+    {
+        Current = null;
+        CurrentEpisode = episode;
         ErrorReason = null;
         State = PlayerState.Playing;
         StateChanged?.Invoke();
@@ -31,6 +43,16 @@ public sealed class FakeStationPlayer : IStationPlayer
     public void Show(Station station)
     {
         Current = station;
+        CurrentEpisode = null;
+        ErrorReason = null;
+        State = PlayerState.Stopped;
+        StateChanged?.Invoke();
+    }
+
+    public void Show(PodcastEpisode episode)
+    {
+        Current = null;
+        CurrentEpisode = episode;
         ErrorReason = null;
         State = PlayerState.Stopped;
         StateChanged?.Invoke();

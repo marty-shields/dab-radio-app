@@ -1,0 +1,35 @@
+@using DabRadio.Core.Domain
+@using DabRadio.UI.Screens
+@using DabRadio.UI.Stories
+@attribute [Stories(StoryTitles.Prefix + "/Screens/PodcastEpisodes")]
+
+<Stories TComponent="PodcastEpisodesView" Layout="typeof(PhoneLayout)">
+
+    <Story Name="Loaded">
+        <Template>
+            <PodcastEpisodesView
+                Show="@SampleData.PodcastShows[0]"
+                Episodes="@SampleData.PodcastEpisodes"
+                OnBack="_ => { }"
+                OnRetry="_ => { }"
+                OnPick="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Load failed">
+        <Template>
+            <PodcastEpisodesView
+                Show="@SampleData.PodcastShows[0]"
+                Episodes="@NoEpisodes"
+                Failed="true"
+                OnBack="_ => { }"
+                OnRetry="_ => { }"
+                OnPick="_ => { }" />
+        </Template>
+    </Story>
+
+</Stories>
+
+@code {
+    private static readonly IReadOnlyList<PodcastEpisode> NoEpisodes = Array.Empty<PodcastEpisode>();
+}

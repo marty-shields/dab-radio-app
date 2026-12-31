@@ -38,6 +38,16 @@ public static class ScreenStates
         new("Screens/Stations", "Load failed", c => Stations(c, [], "", failed: true)),
         new("Screens/Stations", "Empty", c => Stations(c, [], "")),
 
+        new("Screens/Podcasts", "Playing", c => Podcasts(c, SampleData.PodcastEpisodes[0], PlayerState.Playing, isFavourite: true, favourites: SampleData.PodcastShows)),
+        new("Screens/Podcasts", "Empty", c => Podcasts(c, null, PlayerState.Stopped)),
+
+        new("Screens/PodcastSearch", "Results", c => PodcastSearch(c, SampleData.PodcastShows, "software", favourites: PodcastFavourites)),
+        new("Screens/PodcastSearch", "Zero matches", c => PodcastSearch(c, [], "zzz")),
+        new("Screens/PodcastSearch", "Load failed", c => PodcastSearch(c, [], "software", failed: true)),
+
+        new("Screens/PodcastEpisodes", "Loaded", c => PodcastEpisodes(c, SampleData.PodcastShows[0], SampleData.PodcastEpisodes)),
+        new("Screens/PodcastEpisodes", "Load failed", c => PodcastEpisodes(c, SampleData.PodcastShows[0], [], failed: true)),
+
         new("Screens/Settings", "System", c => Settings(c, ThemePreference.System)),
         new("Screens/Settings", "Light", c => Settings(c, ThemePreference.Light)),
         new("Screens/Settings", "Dark", c => Settings(c, ThemePreference.Dark)),
@@ -48,6 +58,13 @@ public static class ScreenStates
     [
         SampleData.Stations.First(s => s.StationUuid == "uuid-capital"),
         SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6"),
+    ];
+
+    /// <summary>The two shows the PodcastSearch "Results" story's Favourites group leads with, in save order.</summary>
+    private static readonly IReadOnlyList<PodcastShow> PodcastFavourites =
+    [
+        SampleData.PodcastShows.First(s => s.Id == "show-unscripted"),
+        SampleData.PodcastShows.First(s => s.Id == "show-daily-build"),
     ];
 
     private static IReadOnlyList<IElement> Home(
@@ -82,6 +99,45 @@ public static class ScreenStates
             .Add(x => x.OnRefresh, () => { })
             .Add(x => x.OnBack, () => { })
             .Add(x => x.OnPick, (Station _) => { })).FindAll("*");
+
+    private static IReadOnlyList<IElement> Podcasts(
+        BunitContext context, PodcastEpisode? episode, PlayerState state, bool isFavourite = false, IReadOnlyList<PodcastShow>? favourites = null) =>
+        context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, episode)
+            .Add(x => x.State, state)
+            .Add(x => x.IsFavourite, isFavourite)
+            .Add(x => x.ErrorReason, state == PlayerState.Failed ? "Stream unavailable" : null)
+            .Add(x => x.Favourites, favourites ?? [])
+            .Add(x => x.OnPlay, (PodcastEpisode _) => { })
+            .Add(x => x.OnToggleFavourite, () => { })
+            .Add(x => x.OnStop, () => { })
+            .Add(x => x.OnNavigate, (_) => { })
+            .Add(x => x.OnAdd, () => { })
+            .Add(x => x.OnOpenShow, (PodcastShow _) => { })
+            .Add(x => x.OnOpenSettings, () => { })).FindAll("*");
+
+    private static IReadOnlyList<IElement> PodcastSearch(
+        BunitContext context, IReadOnlyList<PodcastShow> results, string search,
+        IReadOnlyList<PodcastShow>? favourites = null, bool failed = false) =>
+        context.Render<PodcastSearchView>(p => p
+            .Add(x => x.Favourites, favourites ?? [])
+            .Add(x => x.Results, results)
+            .Add(x => x.Search, search)
+            .Add(x => x.Failed, failed)
+            .Add(x => x.OnSearchChanged, (string _) => { })
+            .Add(x => x.OnRetry, () => { })
+            .Add(x => x.OnBack, () => { })
+            .Add(x => x.OnPick, (PodcastShow _) => { })).FindAll("*");
+
+    private static IReadOnlyList<IElement> PodcastEpisodes(
+        BunitContext context, PodcastShow? show, IReadOnlyList<PodcastEpisode> episodes, bool failed = false) =>
+        context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, show)
+            .Add(x => x.Episodes, episodes)
+            .Add(x => x.Failed, failed)
+            .Add(x => x.OnBack, () => { })
+            .Add(x => x.OnRetry, () => { })
+            .Add(x => x.OnPick, (PodcastEpisode _) => { })).FindAll("*");
 
     private static IReadOnlyList<IElement> Settings(BunitContext context, ThemePreference theme) =>
         context.Render<SettingsView>(p => p

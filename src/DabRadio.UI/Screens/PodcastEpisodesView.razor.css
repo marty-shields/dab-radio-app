@@ -1,0 +1,39 @@
+/* The wireframe's show head: the artwork stand-in beside the show's name and author, above the episode rows. */
+.show-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.show-texts {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* The small artwork tile: the kit's podcast icon over a secondary-coloured square, a quarter of the card tile's area
+   (2 × --space-8, the kit's own calc-for-a-size pattern, because the kit ships no tile-size token). */
+.art {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--space-8) * 2);
+    height: calc(var(--space-8) * 2);
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-secondary);
+    color: var(--color-on-secondary);
+}
+
+/* The Favourites-style block keeps the kit's rows contiguous. */
+.podcast-episodes {
+    display: flex;
+    flex-direction: column;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+}

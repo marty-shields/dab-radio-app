@@ -1,0 +1,129 @@
+using DabRadio.Core.Domain;
+using DabRadio.Core.Services;
+using DabRadio.UI.Screens;
+using DabRadio.UI.Stories.Samples;
+
+namespace DabRadio.UI.Tests.Screens;
+
+public class PodcastViewTests : ComponentTestBase
+{
+    private static readonly PodcastEpisode Episode = SampleData.PodcastEpisodes[0]; // Ep 118, published 28 Jan 2026, 48:00.
+    private static readonly PodcastShow Show = SampleData.PodcastShows[0]; // The Daily Build, the episode's show.
+
+    [Test]
+    public void Idle_ShowsTheEmptyState()
+    {
+        var cut = Context.Render<PodcastView>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=podcast-idle-message]").TextContent, Is.EqualTo("No episode selected"));
+            Assert.That(cut.Find("[data-testid=podcast-idle-hint]").TextContent, Does.Contain("Search"));
+        });
+    }
+
+    [Test]
+    public void Playing_ShowsTheCardWithTitleShowDateAndDuration()
+    {
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.State, PlayerState.Playing));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-name]").TextContent, Is.EqualTo(Episode.Title));
+            Assert.That(cut.Find("[data-testid=episode-details]").TextContent, Is.EqualTo("The Daily Build · 28 Jan 2026 · 48 min"));
+            Assert.That(cut.FindAll("[data-testid=stop]"), Has.Count.EqualTo(1), "Playing shows Pause.");
+        });
+    }
+
+    [Test]
+    public void Episode_without_date_or_duration_omits_those_parts()
+    {
+        var bare = Episode with { PublishedUtc = null, Duration = null };
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, bare)
+            .Add(x => x.State, PlayerState.Stopped));
+
+        Assert.That(cut.Find("[data-testid=episode-details]").TextContent, Is.EqualTo("The Daily Build"));
+    }
+
+    [Test]
+    public void Buffering_ShowsTheSpinner()
+    {
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.State, PlayerState.Buffering));
+
+        Assert.That(cut.Find("[data-testid=podcast-buffering]"), Is.Not.Null);
+    }
+
+    [Test]
+    public async Task Failed_ShowsTheErrorAndRetry()
+    {
+        PodcastEpisode? played = null;
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.State, PlayerState.Failed)
+            .Add(x => x.ErrorReason, "Connection failure")
+            .Add(x => x.OnPlay, e => played = e));
+
+        cut.Find("[data-testid=podcast-retry]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=podcast-error-reason]").TextContent, Is.EqualTo("Connection failure"));
+            Assert.That(played, Is.EqualTo(Episode));
+        });
+    }
+
+    [Test]
+    public async Task Star_TogglesAndShowsItsState()
+    {
+        var toggled = 0;
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.IsFavourite, false)
+            .Add(x => x.OnToggleFavourite, () => toggled++));
+
+        Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save show"));
+
+        cut.Find("[data-testid=favourite]").Click();
+
+        Assert.That(toggled, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Star_Filled_whenTheShowIsSaved()
+    {
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.IsFavourite, true));
+
+        Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
+    }
+
+    [Test]
+    public void Favourites_hidden_when_empty()
+    {
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.Favourites, []));
+
+        Assert.That(cut.FindAll(".section"), Is.Empty);
+    }
+
+    [Test]
+    public async Task FavouritesRow_TapRaisesOnOpenShow()
+    {
+        PodcastShow? opened = null;
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.Favourites, SampleData.PodcastShows)
+            .Add(x => x.OnOpenShow, s => opened = s));
+
+        cut.Find("[data-testid=podcast-show-unscripted]").Click();
+
+        Assert.That(opened, Is.EqualTo(SampleData.PodcastShows[2]));
+    }
+}

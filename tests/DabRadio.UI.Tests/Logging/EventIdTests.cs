@@ -25,6 +25,9 @@ public partial class EventIdTests
             [UiEvent.ThemeLoadFailed] = 2201,
             [UiEvent.ThemeNotSaved] = 2202,
             [UiEvent.ThemeSaveFailed] = 2203,
+            [UiEvent.PodcastsSearchFailed] = 2301,
+            [UiEvent.PodcastEpisodesLoadFailed] = 2302,
+            [UiEvent.PodcastShowSaveFailed] = 2303,
         }));
 
     [Test]

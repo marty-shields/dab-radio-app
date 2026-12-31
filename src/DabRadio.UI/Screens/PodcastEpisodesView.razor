@@ -1,0 +1,71 @@
+<AppScreen Title="@(Show?.Name ?? "")" OnBack="OnBack">
+    <ChildContent>
+    <div class="podcast-episodes">
+        @if (Show is { } show)
+        {
+            <div class="show-head">
+                <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                <div class="show-texts">
+                    <Typography Variant="TextVariant.Heading" As="TextElement.H2" TestId="show-name">@show.Name</Typography>
+                    @if (!string.IsNullOrWhiteSpace(show.Author))
+                    {
+                        <Typography Variant="TextVariant.MutedSmall" TestId="show-author">@show.Author</Typography>
+                    }
+                </div>
+            </div>
+        }
+        @if (Loading)
+        {
+            <Spinner Label="Loading episodes…" TestId="episodes-loading" />
+        }
+        else if (Failed)
+        {
+            <LoadFailed Message="Couldn't load the episodes" OnRetry="OnRetry" RetryVariant="ButtonVariant.Secondary" TestId="episodes-failed" />
+        }
+        else if (Episodes.Count == 0)
+        {
+            <EmptyState Message="No episodes" TestId="episodes-empty" />
+        }
+        else
+        {
+            <div class="section">
+                @foreach (var episode in Episodes)
+                {
+                    <ListRow Text="@episode.Title" Detail="@episode.PublishedText" Aside="@episode.DurationText"
+                             TestId="@($"episode-{episode.Id}")" OnClick="() => OnPick.InvokeAsync(episode)" />
+                }
+            </div>
+        }
+    </div>
+    </ChildContent>
+</AppScreen>
+
+@code {
+    /// <summary>The show whose episodes are listed; its name is the screen title.</summary>
+    [Parameter]
+    public PodcastShow? Show { get; set; }
+
+    /// <summary>The show's episodes, in feed order.</summary>
+    [Parameter]
+    public IReadOnlyList<PodcastEpisode> Episodes { get; set; } = [];
+
+    /// <summary>True while the episodes are being fetched.</summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>True when the show or its feed failed to load and nothing is shown.</summary>
+    [Parameter]
+    public bool Failed { get; set; }
+
+    /// <summary>Raised when the back button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+
+    /// <summary>Raised when the failed state's Try again button is tapped.</summary>
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    /// <summary>Raised when an episode row is tapped; carries the episode.</summary>
+    [Parameter]
+    public EventCallback<PodcastEpisode> OnPick { get; set; }
+}

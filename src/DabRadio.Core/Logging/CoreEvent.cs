@@ -2,7 +2,7 @@ namespace DabRadio.Core.Logging;
 
 /// <summary>
 /// Event ids of Core's log messages: 1000-1999, a block of 100 per type (the station list takes 1000, its cache 1100,
-/// saved stations 1200).
+/// saved stations 1200, saved shows 1300).
 /// Ids never change and are never reused. Retired: none.
 /// </summary>
 internal enum CoreEvent
@@ -30,4 +30,10 @@ internal enum CoreEvent
 
     /// <summary><see cref="Services.FileSavedStationStore"/>: the saved stations file could not be written; the reason.</summary>
     FavouritesWriteFailed = 1202,
+
+    /// <summary><see cref="Services.FileSavedPodcastStore"/>: the saved shows file could not be read, or holds another version; the reason.</summary>
+    PodcastFavouritesReadFailed = 1301,
+
+    /// <summary><see cref="Services.FileSavedPodcastStore"/>: the saved shows file could not be written; the reason.</summary>
+    PodcastFavouritesWriteFailed = 1302,
 }

@@ -1,4 +1,4 @@
-<AppScreen Title="DAB Radio" NavItems="@NavItems" Current="Radio" AddLabel="Search" AddIcon="IconName.Search"
+<AppScreen Title="DAB Radio" NavItems="@NavDestinations.Items" Current="@NavDestinations.Radio" AddLabel="Search" AddIcon="IconName.Search"
            OnNavigate="OnNavigate" OnAdd="OnAdd">
     <Actions>
         <IconButton Icon="IconName.Settings" AriaLabel="Settings" TestId="settings" OnClick="OnOpenSettings" />
@@ -77,10 +77,6 @@
 </AppScreen>
 
 @code {
-    private static readonly BottomNavItem Radio = new("Radio", IconName.Radio, "nav-radio");
-    private static readonly BottomNavItem Podcasts = new("Podcasts", IconName.Podcast, "nav-podcasts");
-    private static readonly IReadOnlyList<BottomNavItem> NavItems = [Radio, Podcasts];
-
     /// <summary>The tuned station, or null before one is chosen.</summary>
     [Parameter]
     public Station? Station { get; set; }

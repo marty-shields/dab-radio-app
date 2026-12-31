@@ -11,9 +11,9 @@ using MediaMetadata = AndroidX.Media3.Common.MediaMetadata;
 namespace DabRadio.App.Services;
 
 /// <summary>
-/// <see cref="IStationPlayer"/> on Media3 ExoPlayer: resolves the stream URL per play, plays it with audio
-/// focus, and retries resolve or playback failures every five seconds for up to a minute before showing the
-/// error on the tuned station.
+/// <see cref="IStationPlayer"/> on Media3 ExoPlayer: one player app-wide, so starting an episode stops the
+/// radio and vice versa. It resolves the stream URL per station play, plays the url with audio focus, and
+/// retries resolve or playback failures every five seconds for up to a minute before showing the error.
 /// </summary>
 public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 {
@@ -48,6 +48,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
     public Station? Current { get; private set; }
 
+    public PodcastEpisode? CurrentEpisode { get; private set; }
+
     public PlayerState State => machine.State;
 
     public string? ErrorReason => machine.ErrorReason;
@@ -64,10 +66,22 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     {
         Log.LogPlayRequested(logger);
         Current = station;
+        CurrentEpisode = null;
         RequestPostNotificationsOnce();
         machine.BeginPlay();
         var cts = NewRetryCts();
         _ = PlayAsync(station, cts.Token);
+    }
+
+    public void Play(PodcastEpisode episode)
+    {
+        Log.LogPlayRequested(logger);
+        Current = null;
+        CurrentEpisode = episode;
+        RequestPostNotificationsOnce();
+        machine.BeginPlay();
+        var cts = NewRetryCts();
+        _ = PlayEpisodeAsync(episode, cts.Token);
     }
 
     public void Stop()
@@ -87,6 +101,17 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         lock (sync) { player?.Stop(); }
         machine.Reset();
         Current = station;
+        CurrentEpisode = null;
+    }
+
+    public void Show(PodcastEpisode episode)
+    {
+        CancelRetry();
+        CancelBufferingWatchdog();
+        lock (sync) { player?.Stop(); }
+        machine.Reset();
+        Current = null;
+        CurrentEpisode = episode;
     }
 
     public void Dispose()
@@ -123,7 +148,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         {
             CancelBufferingWatchdog();
             machine.OnPlaying();
-            Log.LogPlaybackStarted(logger, Current?.StationUuid ?? string.Empty);
+            Log.LogPlaybackStarted(logger, TargetId());
         }
         else if (playbackState == StateReady && !playWhenReady)
         {
@@ -153,16 +178,26 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     {
         CancelBufferingWatchdog();
         var delay = machine.OnFailure(reason);
-        Log.LogPlaybackFailed(logger, Current?.StationUuid ?? string.Empty, reason);
-        if (delay is not TimeSpan retryDelay || Current is not Station station)
+        Log.LogPlaybackFailed(logger, TargetId(), reason);
+        if (delay is not TimeSpan retryDelay)
         {
             return;
         }
 
         CancellationToken token;
         lock (sync) { token = retryCts?.Token ?? CancellationToken.None; }
-        _ = RetryAsync(station, retryDelay, token);
+        if (CurrentEpisode is { } episode)
+        {
+            _ = RetryEpisodeAsync(episode, retryDelay, token);
+        }
+        else if (Current is { } station)
+        {
+            _ = RetryAsync(station, retryDelay, token);
+        }
     }
+
+    /// <summary>What the player is working on, for the logs: the episode's id, or the tuned station's uuid.</summary>
+    private string TargetId() => CurrentEpisode?.Id ?? Current?.StationUuid ?? string.Empty;
 
     internal void OnAudioFocusChange(AudioFocus focusChange)
     {
@@ -203,7 +238,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
                 if (resolved is string url)
                 {
-                    StartPlayback(player, station, url);
+                    StartPlayback(player, station.Name, url);
                     return;
                 }
 
@@ -212,7 +247,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                 if (IsAbsoluteHttpUrl(station.StreamUrl))
                 {
                     Log.LogStreamResolveFallback(logger, resolved is ReadFailed resolveFailed ? resolveFailed.Reason ?? "Unknown error" : "Unknown error", station.StationUuid);
-                    StartPlayback(player, station, station.StreamUrl);
+                    StartPlayback(player, station.Name, station.StreamUrl);
                     return;
                 }
             }
@@ -259,6 +294,56 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         await PlayAsync(station, token);
     }
 
+    /// <summary>An episode needs no resolve: its enclosure url is the stream, so a retry only waits out the delay, then presents it again.</summary>
+    private async Task RetryEpisodeAsync(PodcastEpisode episode, TimeSpan delay, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(delay, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await PlayEpisodeAsync(episode, token);
+    }
+
+    private async Task PlayEpisodeAsync(PodcastEpisode episode, CancellationToken token)
+    {
+        while (true)
+        {
+            var player = EnsurePlayer();
+            if (player is not null)
+            {
+                StartPlayback(player, episode.Title, episode.EnclosureUrl);
+                return;
+            }
+
+            var reason = "Player unavailable";
+            var delay = machine.OnFailure(reason);
+            Log.LogPlaybackFailed(logger, episode.Id, reason);
+            if (delay is not TimeSpan retryDelay)
+            {
+                return;
+            }
+
+            try
+            {
+                await Task.Delay(retryDelay, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
     private IExoPlayer? EnsurePlayer()
     {
         lock (sync)
@@ -283,10 +368,10 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
     }
 
-    private void StartPlayback(IExoPlayer player, Station station, string url)
+    private void StartPlayback(IExoPlayer player, string title, string url)
     {
         using var metadataBuilder = new MediaMetadata.Builder();
-        metadataBuilder.SetTitle(station.Name);
+        metadataBuilder.SetTitle(title);
         using var itemBuilder = new MediaItem.Builder();
         _ = itemBuilder.SetUri(global::Android.Net.Uri.Parse(url));
         _ = itemBuilder.SetMediaMetadata(metadataBuilder.Build());
@@ -447,11 +532,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         [LoggerMessage((int)AppEvent.PlayRequested, LogLevel.Information, "Play requested")]
         public static partial void LogPlayRequested(ILogger logger);
 
-        [LoggerMessage((int)AppEvent.PlaybackStarted, LogLevel.Information, "Playback started for station {StationUuid}")]
-        public static partial void LogPlaybackStarted(ILogger logger, string stationUuid);
+        [LoggerMessage((int)AppEvent.PlaybackStarted, LogLevel.Information, "Playback started for {Target}")]
+        public static partial void LogPlaybackStarted(ILogger logger, string target);
 
-        [LoggerMessage((int)AppEvent.PlaybackFailed, LogLevel.Warning, "Playback failed for station {StationUuid} reason {Reason}")]
-        public static partial void LogPlaybackFailed(ILogger logger, string stationUuid, string reason);
+        [LoggerMessage((int)AppEvent.PlaybackFailed, LogLevel.Warning, "Playback failed for {Target} reason {Reason}")]
+        public static partial void LogPlaybackFailed(ILogger logger, string target, string reason);
 
         [LoggerMessage((int)AppEvent.ServiceStarted, LogLevel.Information, "Media session service started")]
         public static partial void LogServiceStarted(ILogger logger);

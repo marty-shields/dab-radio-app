@@ -18,6 +18,12 @@ public class AppComponentAllowListTests
         ["HomeView"] = "screen: the tuned station",
         ["StationsPage"] = "screen page: the station list",
         ["StationsView"] = "screen: the alphabetical station list",
+        ["PodcastPage"] = "screen page: the Podcasts tab, the playing episode",
+        ["PodcastView"] = "screen: the Podcasts tab, episode card and saved shows",
+        ["PodcastSearchPage"] = "screen page: the podcast search",
+        ["PodcastSearchView"] = "screen: the podcast search, saved shows and iTunes results",
+        ["PodcastEpisodesPage"] = "screen page: a show's episode list",
+        ["PodcastEpisodesView"] = "screen: a show's episode list",
         ["SettingsPage"] = "screen page: settings",
         ["SettingsView"] = "screen: settings",
         // Pages and host (DabRadio.App)

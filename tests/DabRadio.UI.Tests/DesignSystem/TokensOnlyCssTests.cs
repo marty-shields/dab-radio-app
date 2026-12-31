@@ -18,7 +18,7 @@ public class TokensOnlyCssTests
     {
         var css = RepoFiles.Find("*.css", "src", "DabRadio.UI").Select(f => Path.GetRelativePath(UiFolder, f).Replace('\\', '/')).ToList();
 
-        Assert.That(css, Is.EquivalentTo(new[] { "Screens/HomeView.razor.css", "Screens/SettingsView.razor.css", "Screens/StationsView.razor.css" }));
+        Assert.That(css, Is.EquivalentTo(new[] { "Screens/HomeView.razor.css", "Screens/SettingsView.razor.css", "Screens/StationsView.razor.css", "Screens/PodcastView.razor.css", "Screens/PodcastSearchView.razor.css", "Screens/PodcastEpisodesView.razor.css" }));
     }
 
     [Test]

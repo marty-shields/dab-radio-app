@@ -1,0 +1,72 @@
+@page "/podcasts/search"
+@using DabRadio.UI.Logging
+@inject ISavedPodcastStore Saved
+@inject IPodcastSearchClient Search
+@inject NavigationManager Nav
+@inject ILogger<PodcastSearchPage> Logger
+
+<PodcastSearchView Favourites="@Saved.Saved" Results="@results" Search="@search" Loading="@loading" Failed="@failed"
+                   OnSearchChanged="@OnSearchChanged" OnRetry="@RetryAsync"
+                   OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick" />
+
+@code {
+    private IReadOnlyList<PodcastShow> results = [];
+    private string search = "";
+    private bool loading;
+    private bool failed;
+
+    /// <summary>Bumped on every search so a slow answer for an older query cannot overwrite a newer one.</summary>
+    private int generation;
+
+    private void OnSearchChanged(string value)
+    {
+        search = value;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            // iTunes search needs a term: an empty field shows the Favourites group alone.
+            results = [];
+            loading = false;
+            failed = false;
+            generation++;
+            return;
+        }
+
+        _ = RunAsync(value);
+    }
+
+    /// <summary>Try again re-runs the query the field still holds.</summary>
+    private Task RetryAsync() => string.IsNullOrWhiteSpace(search) ? Task.CompletedTask : RunAsync(search);
+
+    private async Task RunAsync(string term)
+    {
+        var run = ++generation;
+        loading = true;
+        failed = false;
+        var result = await Search.SearchAsync(term);
+        if (run != generation)
+        {
+            return; // A newer query has started; this answer is stale.
+        }
+
+        if (result is IReadOnlyList<PodcastShow> shows)
+        {
+            results = shows;
+        }
+        else
+        {
+            results = [];
+            failed = true;
+            Log.SearchFailed(Logger);
+        }
+
+        loading = false;
+    }
+
+    private void Pick(PodcastShow show) => Nav.NavigateTo($"/podcasts/episodes/{show.Id}");
+
+    private static partial class Log
+    {
+        [LoggerMessage((int)UiEvent.PodcastsSearchFailed, LogLevel.Warning, "Podcast search failed")]
+        public static partial void SearchFailed(ILogger logger);
+    }
+}

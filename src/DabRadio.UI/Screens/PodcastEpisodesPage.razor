@@ -1,0 +1,74 @@
+@page "/podcasts/episodes/{ShowId}"
+@using DabRadio.UI.Logging
+@inject ISavedPodcastStore Saved
+@inject IPodcastSearchClient Search
+@inject IPodcastFeedClient Feed
+@inject IStationPlayer Player
+@inject ILastEpisodeStore Store
+@inject NavigationManager Nav
+@inject ILogger<PodcastEpisodesPage> Logger
+
+<PodcastEpisodesView Show="@show" Episodes="@episodes" Loading="@loading" Failed="@failed"
+                     OnRetry="@LoadAsync" OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick" />
+
+@code {
+    /// <summary>The show the route names; the framework binds it from the URL.</summary>
+    [Parameter]
+    public string ShowId { get; set; } = "";
+
+    private PodcastShow? show;
+    private IReadOnlyList<PodcastEpisode> episodes = [];
+    private bool loading = true;
+    private bool failed;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    /// <summary>Resolves the show — the saved record when it is saved, else an iTunes lookup — then fetches its feed.</summary>
+    private async Task LoadAsync()
+    {
+        loading = true;
+        failed = false;
+        show ??= Saved.Saved.FirstOrDefault(s => s.Id == ShowId);
+        if (show is null)
+        {
+            var lookup = await Search.GetShowAsync(ShowId);
+            show = lookup is PodcastShow found ? found : null;
+        }
+
+        if (show is null)
+        {
+            failed = true;
+            Log.LoadFailed(Logger);
+            loading = false;
+            return;
+        }
+
+        var result = await Feed.LoadAsync(show);
+        if (result is IReadOnlyList<PodcastEpisode> list)
+        {
+            episodes = list;
+        }
+        else
+        {
+            episodes = [];
+            failed = true;
+            Log.LoadFailed(Logger);
+        }
+
+        loading = false;
+    }
+
+    /// <summary>Plays the episode and returns to the Podcasts tab, where the card shows it.</summary>
+    private void Pick(PodcastEpisode episode)
+    {
+        Player.Play(episode);
+        Store.Save(episode);
+        Nav.NavigateTo("/podcasts");
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage((int)UiEvent.PodcastEpisodesLoadFailed, LogLevel.Warning, "The show's episodes failed to load")]
+        public static partial void LoadFailed(ILogger logger);
+    }
+}

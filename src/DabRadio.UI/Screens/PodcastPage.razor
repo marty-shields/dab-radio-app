@@ -1,0 +1,88 @@
+@page "/podcasts"
+@implements IDisposable
+@using DabRadio.UI.Logging
+@using DabRadio.UI.Navigation
+@inject IStationPlayer Player
+@inject ISavedPodcastStore Saved
+@inject ILastEpisodeStore Store
+@inject IPodcastSearchClient Search
+@inject NavigationManager Nav
+@inject ILogger<PodcastPage> Logger
+
+<PodcastView Episode="@Player.CurrentEpisode" IsFavourite="@IsFavourite" State="@Player.State" ErrorReason="@Player.ErrorReason"
+             Favourites="@Saved.Saved"
+             OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavourite"
+             OnOpenShow="@OpenShow"
+             OnOpenSettings="@(() => Nav.NavigateTo("/settings"))"
+             OnAdd="@(() => Nav.NavigateTo("/podcasts/search"))" OnNavigate="@OnNavigateTab" />
+
+@code {
+    private bool disposed;
+
+    /// <summary>A cold start restores the last played episode paused, never autoplaying, and only when neither
+    /// kind of media holds the player — the guard never takes the player from a tuned or running stream.</summary>
+    protected override void OnInitialized()
+    {
+        if (Player.Current is null && Player.CurrentEpisode is null && Store.LastEpisode is { } last)
+        {
+            Player.Show(last);
+        }
+
+        Player.StateChanged += OnStateChanged;
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        Player.StateChanged -= OnStateChanged;
+    }
+
+    void IDisposable.Dispose() => Dispose();
+
+    private bool IsFavourite => Player.CurrentEpisode is { } episode && Saved.Saved.Any(s => s.Id == episode.ShowId);
+
+    /// <summary>Saves the playing episode's show, looked up when its record is not at hand; a failed lookup only logs.</summary>
+    private async Task ToggleFavourite()
+    {
+        if (Player.CurrentEpisode is not { } episode)
+        {
+            return;
+        }
+
+        if (Saved.Saved.FirstOrDefault(s => s.Id == episode.ShowId) is { } saved)
+        {
+            Saved.Remove(saved);
+            return;
+        }
+
+        var result = await Search.GetShowAsync(episode.ShowId);
+        if (result is PodcastShow show)
+        {
+            Saved.Save(show);
+        }
+        else if (!disposed)
+        {
+            Log.ShowSaveFailed(Logger);
+        }
+    }
+
+    private void Play(PodcastEpisode episode)
+    {
+        Player.Play(episode);
+        Store.Save(episode);
+    }
+
+    private void Stop() => Player.Stop();
+
+    private void OpenShow(PodcastShow show) => Nav.NavigateTo($"/podcasts/episodes/{show.Id}");
+
+    private void OnNavigateTab(BottomNavItem item) => Nav.NavigateTo(NavDestinations.RouteFor(item));
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private static partial class Log
+    {
+        [LoggerMessage((int)UiEvent.PodcastShowSaveFailed, LogLevel.Warning, "The show of the playing episode could not be looked up to save it")]
+        public static partial void ShowSaveFailed(ILogger logger);
+    }
+}

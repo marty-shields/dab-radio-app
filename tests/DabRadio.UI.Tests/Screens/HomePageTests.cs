@@ -176,7 +176,7 @@ public class HomePageTests : ComponentTestBase
     }
 
     [Test]
-    public async Task Nav_PodcastsTabDoesNothing()
+    public async Task Nav_PodcastsTabNavigatesToPodcastsRoute()
     {
         var nav = Context.Services.GetRequiredService<NavigationManager>();
         var cut = Context.Render<HomePage>();
@@ -186,8 +186,23 @@ public class HomePageTests : ComponentTestBase
 
         Assert.Multiple(() =>
         {
-            Assert.That(nav.Uri, Does.EndWith("/"), "the inert tab stays on the Radio tab");
-            Assert.That(cut.FindAll("[data-testid=now-playing]"), Is.Empty, "nothing tunes or changes state");
+            Assert.That(nav.Uri, Does.EndWith("/podcasts"));
+            Assert.That(Player.Current, Is.Null, "the tab switch tunes nothing");
+        });
+    }
+
+    [Test]
+    public void Restores_SkipsTheStationWhenAnEpisodeHoldsThePlayer()
+    {
+        Store.LastStation = Last;
+        Player.Show(SampleData.PodcastEpisodes[0]);
+
+        var cut = Context.Render<HomePage>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.Null, "the restored station would take the player from the episode");
+            Assert.That(cut.FindAll("[data-testid=home-idle-message]"), Is.Not.Empty);
         });
     }
 
