@@ -72,6 +72,8 @@ public class PodcastEpisodesPageTests : ComponentTestBase
         {
             Assert.That(cut.Find("[data-testid=episodes-failed-error]"), Is.Not.Null);
             Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(UiEvent.PodcastEpisodesLoadFailed));
+            var failure = LoggedEvents.Of(logger).Single(e => e.Id == UiEvent.PodcastEpisodesLoadFailed);
+            Assert.That(failure.Message, Does.Contain("the show could not be resolved"), "the log says why it failed");
         });
     }
 
@@ -87,6 +89,8 @@ public class PodcastEpisodesPageTests : ComponentTestBase
         {
             Assert.That(cut.Find("[data-testid=episodes-failed-error]"), Is.Not.Null);
             Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(UiEvent.PodcastEpisodesLoadFailed));
+            var failure = LoggedEvents.Of(logger).Single(e => e.Id == UiEvent.PodcastEpisodesLoadFailed);
+            Assert.That(failure.Message, Does.Contain("the fake feed failed"), "the log carries the feed's reason");
         });
 
         PodcastFeed.Fails = false;

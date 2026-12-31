@@ -8,6 +8,9 @@ namespace DabRadio.Core.Services;
 /// <summary>Reads episodes from a show's RSS feed with <see cref="XDocument"/>. Logging is the caller's: a failure comes back as <see cref="ReadFailed"/>.</summary>
 public sealed partial class RssPodcastFeedClient : IPodcastFeedClient, IDisposable
 {
+    /// <summary>Cut the reason here, plus an ellipsis, so a log line stays short.</summary>
+    private const int MaxReasonChars = 200;
+
     private readonly HttpClient http;
 
     public RssPodcastFeedClient()
@@ -41,12 +44,12 @@ public sealed partial class RssPodcastFeedClient : IPodcastFeedClient, IDisposab
         }
         catch (Exception e) when (e is HttpRequestException or XmlException)
         {
-            return new ReadFailed();
+            return new ReadFailed(ShortReason(e));
         }
 
         if (document is null)
         {
-            return new ReadFailed();
+            return new ReadFailed($"The feed body exceeded the {HttpRead.MaxBodyBytes / (1024 * 1024)} MB cap");
         }
 
         var items = document.Root?.Element("channel")?.Elements("item") ?? [];
@@ -102,5 +105,19 @@ public sealed partial class RssPodcastFeedClient : IPodcastFeedClient, IDisposab
     {
         var value = element?.Element(name)?.Value;
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    /// <summary>A one-line reason for the log: the exception's type and message, the inner exception's message when it
+    /// says something different, and never the response body.</summary>
+    private static string ShortReason(Exception e)
+    {
+        var reason = $"{e.GetType().Name}: {e.Message}";
+        if (e.InnerException is { } inner && !string.Equals(inner.Message, e.Message, StringComparison.Ordinal))
+        {
+            reason += $" ({inner.GetType().Name}: {inner.Message})";
+        }
+
+        reason = string.Join(' ', reason.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        return reason.Length <= MaxReasonChars ? reason : string.Concat(reason.AsSpan(0, MaxReasonChars), "…");
     }
 }

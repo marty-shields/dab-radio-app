@@ -13,6 +13,9 @@ public sealed class FakePodcastFeedClient : IPodcastFeedClient
     /// <summary>True when the next load fails; the page then shows its failed state.</summary>
     public bool Fails { get; set; }
 
+    /// <summary>The reason a failed load reports; the page logs it with the failure.</summary>
+    public string? FailureReason { get; set; } = "the fake feed failed";
+
     public int Loads { get; private set; }
 
     /// <summary>The show the pages fetched last, or null when they fetched nothing.</summary>
@@ -22,6 +25,6 @@ public sealed class FakePodcastFeedClient : IPodcastFeedClient
     {
         Loads++;
         LastShow = show;
-        return Task.FromResult(Fails ? new ReadFailed() : new ReadResult<IReadOnlyList<PodcastEpisode>>(Episodes));
+        return Task.FromResult(Fails ? new ReadFailed(FailureReason) : new ReadResult<IReadOnlyList<PodcastEpisode>>(Episodes));
     }
 }

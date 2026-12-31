@@ -41,7 +41,7 @@
         if (show is null)
         {
             failed = true;
-            Log.LoadFailed(Logger);
+            Log.LoadFailed(Logger, "the show could not be resolved");
             loading = false;
             return;
         }
@@ -56,7 +56,7 @@
         {
             episodes = [];
             failed = true;
-            Log.LoadFailed(Logger);
+            Log.LoadFailed(Logger, result is ReadFailed failure ? failure.Reason ?? "Unknown error" : "Unknown error");
         }
 
         loading = false;
@@ -91,7 +91,7 @@
 
     private static partial class Log
     {
-        [LoggerMessage((int)UiEvent.PodcastEpisodesLoadFailed, LogLevel.Warning, "The show's episodes failed to load")]
-        public static partial void LoadFailed(ILogger logger);
+        [LoggerMessage((int)UiEvent.PodcastEpisodesLoadFailed, LogLevel.Warning, "The show's episodes failed to load: {Reason}")]
+        public static partial void LoadFailed(ILogger logger, string reason);
     }
 }
