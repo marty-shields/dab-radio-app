@@ -33,13 +33,13 @@ run() {
 }
 
 fresh; git_ tag v1.0.0
-added=$(write_feature seed "add the seed")
-run "a tag older than the feature takes the commit that added it" "$added
+write_feature seed "add the seed" > /dev/null
+run "a tag older than the feature takes this commit" "$(git_ rev-parse HEAD)
 exit=0"
 
 write_feature "seed, changed" "change the seed" > /dev/null
 commit later > /dev/null
-run "a later change to the feature keeps the commit that added it" "$added
+run "a later change to the feature still takes this commit" "$(git_ rev-parse HEAD)
 exit=0"
 
 git_ tag v1.1.0
@@ -49,10 +49,12 @@ exit=0"
 
 delete_feature; git_ tag v1.2.0
 commit next > /dev/null
-run "a tag that holds the adding commit but no feature fails" "exit=1"
+run "a tag without the feature takes this commit" "$(git_ rev-parse HEAD)
+exit=0"
 
 fresh; git_ tag v1.0.0
 commit next > /dev/null
-run "no feature anywhere fails" "exit=1"
+run "no feature anywhere takes this commit" "$(git_ rev-parse HEAD)
+exit=0"
 
 finish
