@@ -51,7 +51,7 @@ The scenarios that need them:
 - **Release build** (`release-e2e.yml`): one job builds the x64 Release APK, signed with the debug key and never published. On one emulator it starts cleanly (`release-smoke.sh`), then the `@release` scenarios run on it. On another, the upgrade check installs it over the last release's x64 Release APK, which `previous-apk.sh` builds with the same debug keystore, passed from the build job.
 - **Upgrade** (`@upgrade`): the Debug app in `upgrade-e2e.yml` and the Release app in `release-e2e.yml`. `UpgradeSeed.feature` carries `@upgrade-seed` and `Upgrade.feature` carries `@upgrade`; see [The upgrade check](#the-upgrade-check).
 - **Backup**: DAB Radio's backup and device-transfer rules exclude every domain — the app keeps nothing worth restoring — so there is no `@backup` scenario; `AndroidManifestTests` checks the rules.
-- **Playback**: the Playback feature seeds the device with a station list and a last station (so it never waits on radio-browser.info), picks the first station and asserts the home card reaches playing state, or the error card in the regression scenario.
+- **Playback**: the Playback feature seeds the device with a station list and a last station (so it never waits on radio-browser.info), picks the first station and asserts the home card reaches playing state, or the error card in the regression scenario. The seeded stations stream silence that `e2e-run.sh` serves from the host loopback — the emulator reaches it as `10.0.2.2` — so a scenario depends on neither a stream host nor its DNS; run them on an emulator.
 
 ## The upgrade check
 `upgrade-e2e.sh <previous apk> <tries>` runs it in two halves, so this commit's steps never drive the last release's screens. A change to a screen's selectors can't fail it.

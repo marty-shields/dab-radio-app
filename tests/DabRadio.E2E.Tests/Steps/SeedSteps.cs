@@ -16,11 +16,14 @@ namespace DabRadio.E2E.Tests.Steps;
 [Binding]
 public sealed class SeedSteps(Native native, WebView web)
 {
-    /// <summary>Two real https MP3 stations; the first is the one a scenario picks and plays.</summary>
-    private static readonly (string Uuid, string Name, string Url, int Bitrate)[] Seeded =
+    /// <summary>The silent stream e2e-run.sh serves from the host loopback; the emulator reaches it as 10.0.2.2.</summary>
+    private const string StreamUrl = "http://10.0.2.2:8765/silence.wav";
+
+    /// <summary>Two seeded stations; the first is the one a scenario picks and plays.</summary>
+    private static readonly (string Uuid, string Name)[] Seeded =
     [
-        ("598c4d0e-6b06-43fb-bff4-717c591213a9", "BBC World Service", "https://stream.live.vc.bbcmedia.co.uk/bbc_world_service", 56),
-        ("c4077677-dc2f-11e9-a8ba-52543be04c81", "Heart 80s", "https://media-ssl.musicradio.com/Heart80sMP3", 128),
+        ("e2e-0000-0000-0000-000000000001", "E2E Test FM"),
+        ("e2e-0000-0000-0000-000000000002", "E2E Test FM Two"),
     ];
 
     [Given(@"the device holds a seeded station list and last station")]
@@ -46,12 +49,14 @@ public sealed class SeedSteps(Native native, WebView web)
             $"home did not show the seeded station {Seeded[0].Name}");
     }
 
-    private static object Station((string Uuid, string Name, string Url, int Bitrate) station) =>
-        new { StationUuid = station.Uuid, Name = station.Name, StreamUrl = station.Url, Favicon = (string?)null, Codec = "MP3", Bitrate = station.Bitrate, Hls = false };
+    private static object Station((string Uuid, string Name) station) =>
+        new { StationUuid = station.Uuid, Name = station.Name, StreamUrl = StreamUrl, Favicon = (string?)null, Codec = (string?)null, Bitrate = (int?)null, Hls = false };
 
     private static void Write(string package, string path, string content)
     {
         var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(content));
-        AppiumSetup.Adb.Shell("run-as", package, "sh", "-c", $"printf %s {base64} | base64 -d > /data/data/{package}/{path}");
+        // The quotes keep the pipe inside run-as: adb shell joins its arguments with spaces and the device's shell
+        // parses them again, so an unquoted command would run its tail as the shell user, not the app.
+        AppiumSetup.Adb.Shell("run-as", package, "sh", "-c", $"'printf %s {base64} | base64 -d > /data/data/{package}/{path}'");
     }
 }

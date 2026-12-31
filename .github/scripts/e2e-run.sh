@@ -25,6 +25,30 @@ for setting in "${settings[@]}"; do
   parameters+=("TestRunParameters.Parameter(name=\"${setting%%=*}\", value=\"${setting#*=}\")")
 done
 
+# The Playback scenarios play a silent stream served from this machine: the emulator reaches the host's loopback as
+# 10.0.2.2 and the seeded stations point there, so a scenario never depends on a third-party stream host or its DNS.
+stream_dir=$(mktemp -d)
+python3 - "$stream_dir/silence.wav" <<'PY'
+import struct, sys
+rate, seconds = 8000, 300
+data = b"\x00" * (rate * 2 * seconds)
+with open(sys.argv[1], "wb") as f:
+    f.write(b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVE")
+    f.write(b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16))
+    f.write(b"data" + struct.pack("<I", len(data)) + data)
+PY
+python3 -m http.server 8765 --bind 127.0.0.1 --directory "$stream_dir" >/dev/null 2>&1 &
+stream_pid=$!
+trap 'kill "$stream_pid" 2>/dev/null || true; rm -rf "$stream_dir"' EXIT
+for _ in $(seq 20); do
+  curl -sf -o /dev/null http://127.0.0.1:8765/silence.wav && break
+  sleep 0.5
+done
+echo "Silent stream: http://127.0.0.1:8765/silence.wav (pid $stream_pid), emulator sees it as 10.0.2.2:8765."
+if ! curl -sf -o /dev/null http://127.0.0.1:8765/silence.wav; then
+  echo "::warning title=E2E::The silent stream server did not come up on 127.0.0.1:8765; playback scenarios will fail."
+fi
+
 retried=""
 for try in $(seq "$tries"); do
   recover=()
