@@ -1,14 +1,16 @@
 @page "/podcasts/episodes/{ShowId}"
+@using DabRadio.Core.Data
 @using DabRadio.UI.Logging
 @inject ISavedPodcastStore Saved
 @inject IPodcastSearchClient Search
 @inject IPodcastFeedClient Feed
 @inject IStationPlayer Player
-@inject ILastEpisodeStore Store
+@inject IEpisodeProgressStore Progress
+@inject SnackbarService Snackbar
 @inject NavigationManager Nav
 @inject ILogger<PodcastEpisodesPage> Logger
 
-<PodcastEpisodesView Show="@show" Episodes="@episodes" Loading="@loading" Failed="@failed"
+<PodcastEpisodesView Show="@show" Episodes="@episodes" Progress="@progress" Loading="@loading" Failed="@failed"
                      OnRetry="@LoadAsync" OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick" />
 
 @code {
@@ -18,6 +20,7 @@
 
     private PodcastShow? show;
     private IReadOnlyList<PodcastEpisode> episodes = [];
+    private IReadOnlyList<EpisodeProgressRecord> progress = [];
     private bool loading = true;
     private bool failed;
 
@@ -47,6 +50,7 @@
         if (result is IReadOnlyList<PodcastEpisode> list)
         {
             episodes = list;
+            progress = await Progress.AllAsync();
         }
         else
         {
@@ -58,11 +62,30 @@
         loading = false;
     }
 
-    /// <summary>Plays the episode and returns to the Podcasts tab, where the card shows it.</summary>
-    private void Pick(PodcastEpisode episode)
+    /// <summary>Plays the tapped episode — resuming at its saved place, or past its end marking it watched with a
+    /// toast — and returns to the Podcasts tab, where the card shows it.</summary>
+    private async Task Pick(PodcastEpisode episode)
     {
-        Player.Play(episode);
-        Store.Save(episode);
+        var saved = await Progress.GetAsync(episode.Id);
+        if (saved is { Watched: false, PositionSeconds: > 0 } resume)
+        {
+            if (resume.DurationSeconds > 0 && resume.PositionSeconds >= resume.DurationSeconds)
+            {
+                await Progress.MarkWatchedAsync(episode);
+                Snackbar.Show($"{episode.Title} is past its end — marked watched");
+                Player.Play(episode);
+            }
+            else
+            {
+                Player.Play(episode);
+                Player.Seek(TimeSpan.FromSeconds(resume.PositionSeconds));
+            }
+        }
+        else
+        {
+            Player.Play(episode);
+        }
+
         Nav.NavigateTo("/podcasts");
     }
 

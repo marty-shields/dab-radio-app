@@ -38,4 +38,13 @@ public interface IStationPlayer
 
     /// <summary>Tunes the episode without playing it, for a cold start restore.</summary>
     void Show(PodcastEpisode episode);
+
+    /// <summary>Where playback has reached; 0 before an episode loads. The progress tracker saves it while the episode plays.</summary>
+    TimeSpan Position { get; }
+
+    /// <summary>The loaded episode's duration as the player reports it; null before load or when unknown (a live stream).</summary>
+    TimeSpan? Duration { get; }
+
+    /// <summary>Moves playback to <paramref name="position"/>, for resuming an episode at its saved place.</summary>
+    void Seek(TimeSpan position);
 }

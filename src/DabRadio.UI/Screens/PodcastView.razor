@@ -3,6 +3,9 @@
     <Actions>
         <IconButton Icon="IconName.Settings" AriaLabel="Settings" TestId="settings" OnClick="OnOpenSettings" />
     </Actions>
+    <Status>
+        <Snackbar />
+    </Status>
     <ChildContent>
     <div class="podcasts">
         @if (Episode is null)
@@ -13,6 +16,10 @@
         {
             <Card TestId="now-playing">
                 <div class="favourite-row">
+                    @if (!IsWatched)
+                    {
+                        <IconButton Icon="IconName.Check" AriaLabel="Mark watched" TestId="mark-watched" OnClick="OnMarkWatched" />
+                    }
                     <IconButton Icon="@(IsFavourite ? IconName.StarFilled : IconName.Star)"
                                 AriaLabel="@(IsFavourite ? "Saved" : "Save show")"
                                 TestId="favourite"
@@ -80,6 +87,10 @@
     [Parameter]
     public bool IsFavourite { get; set; }
 
+    /// <summary>True when the playing episode is watched; the check button hides and the episode plays from the start.</summary>
+    [Parameter]
+    public bool IsWatched { get; set; }
+
     /// <summary>Error reason when failed.</summary>
     [Parameter]
     public string? ErrorReason { get; set; }
@@ -95,6 +106,10 @@
     /// <summary>Raised when the star is tapped; toggles the playing episode's show's saved state.</summary>
     [Parameter]
     public EventCallback OnToggleFavourite { get; set; }
+
+    /// <summary>Raised when the check is tapped; marks the playing episode watched.</summary>
+    [Parameter]
+    public EventCallback OnMarkWatched { get; set; }
 
     /// <summary>Raised when Pause is tapped.</summary>
     [Parameter]

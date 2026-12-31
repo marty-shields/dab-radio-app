@@ -1,3 +1,4 @@
+using DabRadio.Core.Data;
 using DabRadio.Core.Domain;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
@@ -72,6 +73,50 @@ public class PodcastEpisodesViewTests : ComponentTestBase
         cut.Find("[data-testid=episode-ep-117]").Click();
 
         Assert.That(picked, Is.EqualTo(SampleData.PodcastEpisodes[1]));
+    }
+
+    [Test]
+    public void Row_shows_minutes_left_for_in_progress()
+    {
+        var progress = new[] { new EpisodeProgressRecord { Id = "ep-118", PositionSeconds = 2160, DurationSeconds = 2880 } };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Contain("12 min left"), "48 minus 36 minutes");
+            Assert.That(cut.FindAll("[data-testid=watched]"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Row_shows_watched_badge()
+    {
+        var progress = new[] { new EpisodeProgressRecord { Id = "ep-117", Watched = true } };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-ep-117] [data-testid=watched]").TextContent, Does.Contain("Watched"));
+            Assert.That(cut.Find("[data-testid=episode-ep-117]").TextContent, Does.Not.Contain("min left"), "a watched row keeps no position aside");
+        });
+    }
+
+    [Test]
+    public void Untouched_row_keeps_duration_aside()
+    {
+        var progress = new[] { new EpisodeProgressRecord { Id = "ep-118", PositionSeconds = 2160, DurationSeconds = 2880 } };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress));
+
+        Assert.That(cut.Find("[data-testid=episode-ep-116]").TextContent, Does.Contain("45 min"), "the feed's duration stays for an untouched row");
     }
 
     [Test]

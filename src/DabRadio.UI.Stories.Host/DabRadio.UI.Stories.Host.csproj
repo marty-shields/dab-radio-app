@@ -17,4 +17,13 @@
     <ProjectReference Include="..\DabRadio.UI.Stories\DabRadio.UI.Stories.csproj" />
   </ItemGroup>
 
+  <!-- The database package Core references ships a browser-wasm native library, and the SDK fails the build on
+       native references it cannot link while the wasm native workload is not installed. The stories never open a
+       database — every screen runs on the sample fakes — so the native library is dead weight here and goes. -->
+  <Target Name="DropBrowserNativeReferences" BeforeTargets="_CheckBrowserWorkloadNeededButNotAvailable">
+    <ItemGroup>
+      <NativeFileReference Remove="@(NativeFileReference)" />
+    </ItemGroup>
+  </Target>
+
 </Project>

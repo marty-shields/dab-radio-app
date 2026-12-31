@@ -26,5 +26,8 @@ public class CoreEventTests
             [CoreEvent.FavouritesWriteFailed] = 1202,
             [CoreEvent.PodcastFavouritesReadFailed] = 1301,
             [CoreEvent.PodcastFavouritesWriteFailed] = 1302,
+            [CoreEvent.EpisodeProgressSaved] = 1401,
+            [CoreEvent.EpisodeProgressMarkedWatched] = 1402,
+            [CoreEvent.EpisodeProgressStoreFailed] = 1403,
         }));
 }

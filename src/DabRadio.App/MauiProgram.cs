@@ -19,10 +19,11 @@ public static class MauiProgram
         builder.UseMauiApp<App>();
 
         builder.Services.AddMauiBlazorWebView();
-        builder.Services.AddCore(Path.Combine(FileSystem.AppDataDirectory, "stations.json"));
+        builder.Services.AddCore(
+            Path.Combine(FileSystem.AppDataDirectory, "stations.json"),
+            Path.Combine(FileSystem.AppDataDirectory, "episode-progress.db3"));
         builder.Services.AddUi();
         builder.Services.AddSingleton<ILastStationStore, PreferencesLastStationStore>();
-        builder.Services.AddSingleton<ILastEpisodeStore, PreferencesLastEpisodeStore>();
         builder.Services.AddSingleton<ISavedStationStore>(sp => new FileSavedStationStore(
             Path.Combine(FileSystem.AppDataDirectory, "favourites.json"),
             sp.GetRequiredService<ILogger<FileSavedStationStore>>()));
@@ -40,7 +41,11 @@ public static class MauiProgram
         AddLogging(builder);
         AddDiagnostics(builder);
 
-        return builder.Build();
+        var app = builder.Build();
+
+        // Resolving the tracker runs its constructor, which starts the episode progress loop for the app's lifetime.
+        _ = app.Services.GetRequiredService<EpisodeProgressTracker>();
+        return app;
     }
 
     /// <summary>
