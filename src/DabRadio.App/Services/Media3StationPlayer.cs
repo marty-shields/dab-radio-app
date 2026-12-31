@@ -294,7 +294,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         await PlayAsync(station, token);
     }
 
-    /// <summary>An episode needs no resolve: its enclosure url is the stream, so a retry only re-presents it to the player.</summary>
+    /// <summary>An episode needs no resolve: its enclosure url is the stream, so a retry only waits out the delay, then presents it again.</summary>
     private async Task RetryEpisodeAsync(PodcastEpisode episode, TimeSpan delay, CancellationToken token)
     {
         try
@@ -311,30 +311,37 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
             return;
         }
 
-        var player = EnsurePlayer();
-        if (player is not null)
-        {
-            StartPlayback(player, episode.Title, episode.EnclosureUrl);
-        }
+        await PlayEpisodeAsync(episode, token);
     }
 
     private async Task PlayEpisodeAsync(PodcastEpisode episode, CancellationToken token)
     {
-        var player = EnsurePlayer();
-        if (player is null)
+        while (true)
         {
+            var player = EnsurePlayer();
+            if (player is not null)
+            {
+                StartPlayback(player, episode.Title, episode.EnclosureUrl);
+                return;
+            }
+
             var reason = "Player unavailable";
             var delay = machine.OnFailure(reason);
             Log.LogPlaybackFailed(logger, episode.Id, reason);
-            if (delay is TimeSpan retryDelay)
+            if (delay is not TimeSpan retryDelay)
             {
-                await RetryEpisodeAsync(episode, retryDelay, token);
+                return;
             }
 
-            return;
+            try
+            {
+                await Task.Delay(retryDelay, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
         }
-
-        StartPlayback(player, episode.Title, episode.EnclosureUrl);
     }
 
     private IExoPlayer? EnsurePlayer()

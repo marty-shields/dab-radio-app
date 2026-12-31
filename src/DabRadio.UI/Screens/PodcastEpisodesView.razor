@@ -1,6 +1,19 @@
 <AppScreen Title="@(Show?.Name ?? "")" OnBack="OnBack">
     <ChildContent>
     <div class="podcast-episodes">
+        @if (Show is { } show)
+        {
+            <div class="show-head">
+                <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                <div class="show-texts">
+                    <Typography Variant="TextVariant.Heading" As="TextElement.H2" TestId="show-name">@show.Name</Typography>
+                    @if (!string.IsNullOrWhiteSpace(show.Author))
+                    {
+                        <Typography Variant="TextVariant.MutedSmall" TestId="show-author">@show.Author</Typography>
+                    }
+                </div>
+            </div>
+        }
         @if (Loading)
         {
             <Spinner Label="Loading episodes…" TestId="episodes-loading" />

@@ -26,13 +26,25 @@ public sealed partial class RssPodcastFeedClient : IPodcastFeedClient, IDisposab
 
     public async Task<ReadResult<IReadOnlyList<PodcastEpisode>>> LoadAsync(PodcastShow show, CancellationToken cancellationToken = default)
     {
+        if (!HttpRead.IsHttpUrl(show.FeedUrl))
+        {
+            return new ReadFailed("The show's feed url is not http or https");
+        }
+
         XDocument? document;
         try
         {
-            var body = await http.GetStringAsync(show.FeedUrl, cancellationToken);
-            document = XDocument.Parse(body, LoadOptions.None);
+            using var response = await http.GetAsync(show.FeedUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await HttpRead.ReadAsStringAsync(response, cancellationToken);
+            document = body is null ? null : XDocument.Parse(body, LoadOptions.None);
         }
         catch (Exception e) when (e is HttpRequestException or XmlException)
+        {
+            return new ReadFailed();
+        }
+
+        if (document is null)
         {
             return new ReadFailed();
         }
@@ -63,7 +75,7 @@ public sealed partial class RssPodcastFeedClient : IPodcastFeedClient, IDisposab
 
         enclosure = enclosure.Trim();
 
-        if (!Uri.TryCreate(enclosure, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps)
+        if (!HttpRead.IsHttpUrl(enclosure))
         {
             return null;
         }

@@ -38,6 +38,9 @@ The screenshots the README shows, one row per screen story state:
 | `stations` | `dab-radio-screens-stations--alphabetical` |
 | `stations-favourites` | `dab-radio-screens-stations--favourites` |
 | `settings` | `dab-radio-screens-settings--system` |
+| `podcasts` | `dab-radio-screens-podcasts--playing` |
+| `podcast-search` | `dab-radio-screens-podcastsearch--results` |
+| `podcast-episodes` | `dab-radio-screens-podcastepisodes--loaded` |
 
 `icon.svg` is the radio glyph and its shadow on the icon background. `node .github/scripts/app-icon.mjs` writes it with the rest of the icon and splash art from the committed glyph ([App icon](../src/DabRadio.UI.Stories/Stories/Foundations/AppIcon.md)).
 

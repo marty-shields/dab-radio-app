@@ -77,6 +77,32 @@ public class ItunesSearchClientTests
     }
 
     [Test]
+    public async Task Search_drops_rows_whose_feed_is_not_http_or_https()
+    {
+        var handler = new StubHandler("""
+        {"results":[
+          {"collectionId":"1","collectionName":"ftp feed","feedUrl":"ftp://feeds.example/a.xml"},
+          {"collectionId":"2","collectionName":"Fine","feedUrl":"https://feeds.example/d.xml"}
+        ]}
+        """);
+        using var client = new ItunesSearchClient(handler);
+
+        var result = await client.SearchAsync("fine");
+
+        Assert.That(result.Loaded(), Is.EqualTo(new[] { new PodcastShow("2", "https://feeds.example/d.xml", "Fine", null, null) }));
+    }
+
+    [Test]
+    public async Task Search_returns_failed_when_the_body_is_over_the_cap()
+    {
+        using var client = new ItunesSearchClient(new StubHandler(new string('x', HttpRead.MaxBodyBytes + 1)));
+
+        var result = await client.SearchAsync("software");
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
+    [Test]
     public async Task Search_returns_failed_when_the_request_fails()
     {
         using var client = new ItunesSearchClient(new StubHandler(null, new HttpRequestException("down")));

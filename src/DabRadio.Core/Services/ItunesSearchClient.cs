@@ -66,7 +66,10 @@ public sealed partial class ItunesSearchClient : IPodcastSearchClient, IDisposab
         Results? results;
         try
         {
-            results = await http.GetFromJsonAsync<Results>(uri, Json, cancellationToken);
+            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await HttpRead.ReadAsStringAsync(response, cancellationToken);
+            results = body is null ? null : JsonSerializer.Deserialize<Results>(body, Json);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException)
         {
@@ -84,7 +87,7 @@ public sealed partial class ItunesSearchClient : IPodcastSearchClient, IDisposab
         }
 
         return rows
-            .Where(row => !string.IsNullOrWhiteSpace(row.Id) && !string.IsNullOrWhiteSpace(row.Name) && !string.IsNullOrWhiteSpace(row.FeedUrl))
+            .Where(row => !string.IsNullOrWhiteSpace(row.Id) && !string.IsNullOrWhiteSpace(row.Name) && HttpRead.IsHttpUrl(row.FeedUrl))
             .Select(row => new PodcastShow(row.Id!, row.FeedUrl!.Trim(), row.Name!.Trim(), row.Author, row.ArtworkUrl))
             .ToList();
     }

@@ -105,6 +105,31 @@ public class RssPodcastFeedClientTests
     }
 
     [Test]
+    public async Task Load_returns_failed_when_the_feed_url_is_not_http_or_https()
+    {
+        var handler = new StubHandler("<rss/>");
+        using var client = new RssPodcastFeedClient(handler);
+
+        var result = await client.LoadAsync(Show with { FeedUrl = "ftp://feeds.example/show.xml" });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+            Assert.That(handler.Request, Is.Null, "a non-http(s) feed url is never fetched");
+        });
+    }
+
+    [Test]
+    public async Task Load_returns_failed_when_the_body_is_over_the_cap()
+    {
+        using var client = new RssPodcastFeedClient(new StubHandler(new string('x', HttpRead.MaxBodyBytes + 1)));
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
+    [Test]
     public async Task Load_returns_failed_when_the_request_fails()
     {
         using var client = new RssPodcastFeedClient(new StubHandler(null, new HttpRequestException("down")));

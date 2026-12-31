@@ -21,7 +21,7 @@ public sealed record PodcastEpisode(
         get
         {
             var minutes = ParseMinutes(Duration);
-            return minutes is null or < 1 ? null : $"{minutes} min";
+            return minutes is null ? null : $"{minutes} min";
         }
     }
 

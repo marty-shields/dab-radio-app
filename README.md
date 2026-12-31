@@ -79,12 +79,33 @@ It's built for one person and one phone: no accounts, no sign-up.
         <img src="docs/images/readme/settings-light.png" alt="Settings" width="150" />
       </picture>
     </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/podcasts-dark.png" />
+        <img src="docs/images/readme/podcasts-light.png" alt="Podcast episode playing" width="150" />
+      </picture>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/podcast-search-dark.png" />
+        <img src="docs/images/readme/podcast-search-light.png" alt="Podcast search" width="150" />
+      </picture>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/podcast-episodes-dark.png" />
+        <img src="docs/images/readme/podcast-episodes-light.png" alt="Episode list" width="150" />
+      </picture>
+    </td>
   </tr>
   <tr>
     <td align="center"><sub><b>Now playing</b></sub></td>
     <td align="center"><sub><b>Station list</b></sub></td>
     <td align="center"><sub><b>Station list, with favourites</b></sub></td>
     <td align="center"><sub><b>Settings</b></sub></td>
+    <td align="center"><sub><b>Podcast playing</b></sub></td>
+    <td align="center"><sub><b>Podcast search</b></sub></td>
+    <td align="center"><sub><b>Episode list</b></sub></td>
   </tr>
 </table>
 

@@ -23,6 +23,9 @@ public partial class LayoutOnlyCssTests
         ["src/DabRadio.UI/Screens/PodcastView.razor.css | .art | border-radius"] = "kit gap: the kit has no artwork tile; the rounded square the podcast icon sits on, rounded like the kit's cards",
         ["src/DabRadio.UI/Screens/PodcastView.razor.css | .art | background-color"] = "kit gap: the secondary-coloured tile behind the podcast icon",
         ["src/DabRadio.UI/Screens/PodcastView.razor.css | .art | color"] = "kit gap: the podcast icon takes the tile's on-secondary colour",
+        ["src/DabRadio.UI/Screens/PodcastEpisodesView.razor.css | .art | border-radius"] = "kit gap: the kit has no artwork tile; the rounded square the podcast icon sits on, rounded like the kit's cards",
+        ["src/DabRadio.UI/Screens/PodcastEpisodesView.razor.css | .art | background-color"] = "kit gap: the secondary-coloured tile behind the podcast icon on the episode list's show head",
+        ["src/DabRadio.UI/Screens/PodcastEpisodesView.razor.css | .art | color"] = "kit gap: the podcast icon takes the tile's on-secondary colour",
     };
 
     [Test]

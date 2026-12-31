@@ -38,6 +38,29 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
+    public void ShowHead_Renders_the_art_stand_in_with_the_show_name_and_author()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=show-name]").TextContent, Is.EqualTo("The Daily Build"));
+            Assert.That(cut.Find("[data-testid=show-author]").TextContent, Is.EqualTo("Software"));
+        });
+    }
+
+    [Test]
+    public void ShowHead_is_hidden_when_no_show_is_loaded()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Failed, true));
+
+        Assert.That(cut.FindAll("[data-testid=show-name], [data-testid=show-author]"), Is.Empty);
+    }
+
+    [Test]
     public async Task Row_Tap_raises_OnPick_with_the_episode()
     {
         PodcastEpisode? picked = null;
