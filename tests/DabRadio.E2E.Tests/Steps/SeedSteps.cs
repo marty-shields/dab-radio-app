@@ -69,8 +69,8 @@ public sealed class SeedSteps(Native native, WebView web)
         native.Launch();
     }
 
-    /// <summary>Seeds the one saved show the episode scenarios open; the store caches the file, so the seed restarts
-    /// the app to make it read again, like the station seeds.</summary>
+    /// <summary>Seeds the one saved show the episode scenarios open; the seed restarts the app so it initialises the
+    /// database fresh rather than reusing a running instance's state, like the station seeds.</summary>
     [Given(@"^the device holds a seeded podcast show$")]
     public void SeedPodcastShow()
     {
@@ -90,6 +90,7 @@ public sealed class SeedSteps(Native native, WebView web)
         }
         var bytes = File.ReadAllBytes(dbPath);
         WriteBytes(package, "files/dab-radio.db3", bytes);
+        File.Delete(dbPath);
         AppiumSetup.Adb.Shell("am", "force-stop", package);
         native.Launch();
     }

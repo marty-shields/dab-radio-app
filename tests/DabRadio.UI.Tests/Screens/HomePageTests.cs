@@ -228,6 +228,23 @@ public class HomePageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task Favourites_ShowsTheGroupWithoutATunedStation()
+    {
+        var bbc6 = SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6");
+        await SavedStations.SaveAsync(bbc6);
+        var cut = Context.Render<HomePage>();
+
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.Null, "no station is tuned");
+            Assert.That(cut.FindAll("[data-testid=home-idle-message]"), Is.Not.Empty);
+            Assert.That(cut.Find("[data-testid=station-uuid-bbc-6]"), Is.Not.Null, "the saved station still shows in the Favourites group");
+        });
+    }
+
+    [Test]
     public async Task SettingsButton_OpensSettings()
     {
         var nav = Context.Services.GetRequiredService<NavigationManager>();

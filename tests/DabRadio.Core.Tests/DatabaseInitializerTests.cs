@@ -3,7 +3,7 @@ using SQLite;
 
 namespace DabRadio.Core.Tests;
 
-/// <summary>DatabaseInitializer creates tables and stamps version, and adds missing tables on an existing v1 DB.</summary>
+/// <summary>DatabaseInitializer creates tables and stamps version, adds missing tables on an existing v1 DB, and refuses a database stamped newer than the app.</summary>
 public class DatabaseInitializerTests
 {
     private string folder = "";
@@ -63,5 +63,17 @@ public class DatabaseInitializerTests
             Assert.That(stationExists, Is.EqualTo(1));
             Assert.That(showExists, Is.EqualTo(1));
         });
+    }
+
+    [Test]
+    public async Task InitializeAsync_refuses_a_database_stamped_newer_than_the_app()
+    {
+        var connection = new SQLiteAsyncConnection(path);
+        await connection.ExecuteAsync("PRAGMA user_version = 2");
+
+        var initializer = new DatabaseInitializer(connection);
+
+        var ex = await Assert.CatchAsync<InvalidOperationException>(() => initializer.InitializeAsync());
+        Assert.That(ex.Message, Does.Contain("newer than the app's version"));
     }
 }

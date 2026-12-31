@@ -87,7 +87,7 @@ public class SavedPodcastStoreTests
     [Test]
     public async Task Unusable_database_logs_and_reads_empty()
     {
-        var store = NewStoreUnusable();
+        var (store, _) = NewStoreUnusable();
         var saved = await store.GetSavedAsync();
 
         Assert.Multiple(() =>
@@ -101,20 +101,25 @@ public class SavedPodcastStoreTests
     [Test]
     public async Task Failure_is_cached()
     {
-        var store = NewStoreUnusable();
-        await store.GetSavedAsync();
-        await store.SaveAsync(Test);
+        var (store, badPath) = NewStoreUnusable();
         await store.GetSavedAsync();
 
-        var events = LoggedEvents.Of(logger);
-        Assert.That(events.Count(e => e.Id == CoreEvent.SavedPodcastsStoreFailed), Is.EqualTo(3), "each operation logs once, init is not retried");
+        Directory.CreateDirectory(Path.GetDirectoryName(badPath)!);
+        var saved = await store.GetSavedAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Is.Empty, "the second call fails on the cached faulted init, even though the path is now usable");
+            Assert.That(LoggedEvents.Of(logger).Count(e => e.Id == CoreEvent.SavedPodcastsStoreFailed), Is.EqualTo(2),
+                "the faulted init task is reused, not retried against the now-usable path");
+        });
     }
 
     private SavedPodcastStore NewStore() => new(new SQLiteAsyncConnection(path), new DatabaseGate(), logger);
 
-    private SavedPodcastStore NewStoreUnusable()
+    private (SavedPodcastStore store, string path) NewStoreUnusable()
     {
         var badPath = Path.Combine(Path.GetTempPath(), "no-such-dir", Guid.NewGuid().ToString(), "dab-radio.db3");
-        return new(new SQLiteAsyncConnection(badPath), new DatabaseGate(), logger);
+        return (new(new SQLiteAsyncConnection(badPath), new DatabaseGate(), logger), badPath);
     }
 }

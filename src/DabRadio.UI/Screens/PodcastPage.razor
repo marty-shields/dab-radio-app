@@ -80,7 +80,10 @@
         }
 
         saved = await Saved.GetSavedAsync();
-        await InvokeAsync(StateHasChanged);
+        if (!disposed)
+        {
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     private void Play(PodcastEpisode episode) => Player.Play(episode);
