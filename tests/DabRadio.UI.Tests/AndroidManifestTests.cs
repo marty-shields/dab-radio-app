@@ -3,8 +3,8 @@ using System.Xml.Linq;
 namespace DabRadio.UI.Tests;
 
 /// <summary>
-/// The Android manifest declares only what the scaffold needs. Playback's permissions (and any media or foreground-service
-/// permissions) arrive with the playback task, not the scaffold.
+/// The Android manifest declares what the app needs beyond the MAUI defaults: playback's permissions and the
+/// MediaButtonReceiver the media session's resumption path receives hardware media buttons through.
 /// </summary>
 public class AndroidManifestTests
 {

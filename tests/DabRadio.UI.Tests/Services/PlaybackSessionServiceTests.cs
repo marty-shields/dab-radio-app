@@ -31,4 +31,11 @@ public class PlaybackSessionServiceTests
             Assert.That(Source, Does.Contain("androidx.media3.session.MediaSessionService"),
                 "The filter's action is MediaSessionService.SERVICE_INTERFACE, which MediaButtonReceiver and controllers query for.");
         });
+
+    // Media3 auto-prepares and plays resumed items itself, never passing StartPlayback — the player's only
+    // other audio-focus request — so the callback must take focus for the isForPlayback path.
+    [Test]
+    public void Resumption_Requests_AudioFocus_When_Playing() =>
+        Assert.That(Source, Does.Contain("player.RequestResumptionAudioFocus()"),
+            "Without it resumed audio plays over other apps unducked.");
 }

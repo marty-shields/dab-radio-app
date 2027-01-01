@@ -74,7 +74,7 @@ public sealed partial class PlaybackSessionService : MediaSessionService
         }
 
         var builder = new MediaSession.Builder(this, native);
-        _ = builder.SetCallback(new ResumptionCallback(store));
+        _ = builder.SetCallback(new ResumptionCallback(store, player));
         var built = builder.Build();
         if (built is null)
         {
@@ -87,12 +87,18 @@ public sealed partial class PlaybackSessionService : MediaSessionService
 
     /// <summary>Answers the session's playback-resumption request with the persisted target: the item with
     /// title metadata, from position 0 (a live stream keeps no position). With <c>isForPlayback</c> Media3
-    /// sets, prepares and plays it; without, System UI only reads the metadata.</summary>
+    /// sets, prepares and plays it; without, System UI only reads the metadata. The playback path asks the
+    /// player for audio focus, since it never passes StartPlayback.</summary>
     private sealed class ResumptionCallback : Java.Lang.Object, MediaSession.ICallback
     {
         private readonly LastPlayTargetStore store;
+        private readonly Media3StationPlayer player;
 
-        public ResumptionCallback(LastPlayTargetStore store) => this.store = store;
+        public ResumptionCallback(LastPlayTargetStore store, Media3StationPlayer player)
+        {
+            this.store = store;
+            this.player = player;
+        }
 
         public IListenableFuture? OnPlaybackResumption(MediaSession? mediaSession, MediaSession.ControllerInfo? controller, bool isForPlayback)
         {
@@ -100,13 +106,18 @@ public sealed partial class PlaybackSessionService : MediaSessionService
             var item = target switch
             {
                 { Station: { } station } => Media3StationPlayer.BuildMediaItem(station.Name, station.StreamUrl),
-                { Episode: { } episode } => Media3StationPlayer.BuildMediaItem(episode.Title, episode.EnclosureUrl),
+                { Episode: { } episode } => Media3StationPlayer.BuildMediaItem(episode.Title, target.EpisodePlaybackUrl ?? episode.EnclosureUrl),
                 _ => null,
             };
 
             if (item is null)
             {
                 return new CompletedFuture(null);
+            }
+
+            if (isForPlayback)
+            {
+                player.RequestResumptionAudioFocus();
             }
 
             var items = new MediaSession.MediaItemsWithStartPosition(new[] { item }, 0, 0);

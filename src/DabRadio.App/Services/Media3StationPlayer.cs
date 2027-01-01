@@ -121,7 +121,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         Log.LogPlayRequested(logger);
         Current = null;
         CurrentEpisode = episode;
-        lastTarget.Save(episode);
+        lastTarget.Save(episode, null); // PlayEpisodeAsync replaces it with the resolved url once it has one.
         RequestPostNotificationsOnce();
         machine.BeginPlay();
         var cts = NewRetryCts();
@@ -363,6 +363,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private async Task PlayEpisodeAsync(PodcastEpisode episode, CancellationToken token)
     {
         var url = await downloads.ResolvePlaybackUrlAsync(episode); // Local-first: the file when downloaded, else the stream.
+        lastTarget.Save(episode, url); // Keep the resolved url so a session restored after process death plays local-first too.
         while (true)
         {
             var player = EnsurePlayer();
@@ -472,7 +473,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         {
             Current = null;
             CurrentEpisode = episode;
-            item = BuildMediaItem(episode.Title, episode.EnclosureUrl);
+            item = BuildMediaItem(episode.Title, target.EpisodePlaybackUrl ?? episode.EnclosureUrl);
         }
         else
         {
@@ -494,6 +495,10 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             ? global::Android.Net.Uri.Parse(url)!
             : global::Android.Net.Uri.FromFile(new Java.IO.File(url))!;
+
+    /// <summary>The session's resumption plays through the session itself and never passes StartPlayback,
+    /// so it asks for audio focus on the resumption callback's behalf.</summary>
+    internal void RequestResumptionAudioFocus() => RequestAudioFocus();
 
     private void RequestAudioFocus()
     {
