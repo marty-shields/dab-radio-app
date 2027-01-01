@@ -4,6 +4,7 @@ using DabRadio.UI.Logging;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
@@ -131,24 +132,63 @@ public class PodcastPageTests : ComponentTestBase
     }
 
     [Test]
-    public async Task Mark_watch_deletes_progress_and_hides_check()
+    public async Task Seeking_the_bar_moves_the_player()
     {
         Player.Show(Episode);
-        Progress.Seed(Episode, 600, 2880);
+        Player.Duration = TimeSpan.FromMinutes(48);
+        SeekModule(withBox: true);
         var cut = Context.Render<PodcastPage>();
         await WaitForRendererAsync();
 
-        await cut.Find("[data-testid=mark-watched]").ClickAsync();
+        // The track spans 200px at x=0: a release at x=150 is three quarters of the 48-minute episode.
+        cut.Find("[data-testid=episode-progress-track]").TriggerEvent("onpointerdown", new PointerEventArgs { ClientX = 150, PointerId = 1 });
+        cut.Find("[data-testid=episode-progress-track]").TriggerEvent("onpointerup", new PointerEventArgs { ClientX = 150, PointerId = 1 });
         await WaitForRendererAsync();
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { Episode.Id }));
-            Assert.That(Progress.Rows.Single().PositionSeconds, Is.EqualTo(0), "marking watched drops any saved place");
-            Assert.That(Downloader.Deleted, Is.EqualTo(new[] { Episode.Id }), "watching frees the episode's download at once");
-            Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, "the check disappears where it stood, no navigation");
-            Assert.That(cut.Find("[data-testid=now-playing]"), Is.Not.Null);
-        });
+        Assert.That(Player.Position, Is.EqualTo(TimeSpan.FromMinutes(36)), "the seek reaches the player, which moves playback");
+    }
+
+    [Test]
+    public async Task Position_change_updates_the_bar()
+    {
+        Player.Show(Episode);
+        Player.Duration = TimeSpan.FromMinutes(48);
+        Player.Position = TimeSpan.FromMinutes(10);
+        SeekModule();
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+        Assert.That(cut.Find("[data-testid=episode-progress-elapsed]").TextContent, Is.EqualTo("10:00"));
+
+        Player.Position = TimeSpan.FromMinutes(20); // The position cache's tick, as the player raises it.
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=episode-progress-elapsed]").TextContent, Is.EqualTo("20:00"), "the bar follows the player without a navigation");
+    }
+
+    [Test]
+    public async Task Position_change_without_an_episode_does_not_break()
+    {
+        SeekModule();
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+
+        Assert.DoesNotThrow(() => Player.Position = TimeSpan.FromMinutes(5));
+        await WaitForRendererAsync();
+
+        Assert.That(cut.FindAll("[data-testid=episode-progress]"), Is.Empty, "no episode, no bar, and a stale tick changes nothing");
+    }
+
+    [Test]
+    public void Dispose_unsubscribes_position_changed()
+    {
+        Player.Show(Episode);
+        Player.Duration = TimeSpan.FromMinutes(48);
+        SeekModule();
+        var cut = Context.Render<PodcastPage>();
+
+        cut.Dispose();
+
+        Assert.DoesNotThrow(() => Player.Position = TimeSpan.FromMinutes(5), "a disposed page is off the player's event list");
     }
 
     [Test]

@@ -15,11 +15,25 @@ internal sealed class FakeStationPlayer : IStationPlayer
 
     public string? ErrorReason { get; set; }
 
-    public TimeSpan Position { get; set; }
+    private TimeSpan position;
+
+    /// <summary>Where playback has reached; a test sets it (raising <see cref="PositionChanged"/>) and
+    /// <see cref="Seek"/> moves it.</summary>
+    public TimeSpan Position
+    {
+        get => position;
+        set
+        {
+            position = value;
+            PositionChanged?.Invoke();
+        }
+    }
 
     public TimeSpan? Duration { get; set; }
 
     public event Action? StateChanged;
+
+    public event Action? PositionChanged;
 
     public void Play(Station station)
     {

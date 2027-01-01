@@ -91,6 +91,19 @@ internal sealed partial class EpisodeProgressStore : IEpisodeProgressStore
         }
     }
 
+    public async Task UnmarkWatchedAsync(PodcastEpisode episode)
+    {
+        try
+        {
+            await EnsureReadyAsync();
+            await gate.RunAsync(async () => await connection.DeleteAsync<EpisodeProgressRecord>(episode.Id));
+        }
+        catch (Exception ex)
+        {
+            Log.StoreFailed(logger, ex.Message);
+        }
+    }
+
     public async Task<PodcastEpisode?> LastInProgressAsync()
     {
         try

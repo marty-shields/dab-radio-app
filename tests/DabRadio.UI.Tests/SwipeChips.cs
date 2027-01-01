@@ -11,6 +11,16 @@ public static class SwipeChips
         where TComponent : IComponent =>
         Host(cut, testId).QuerySelector(".act")!;
 
+    /// <summary>The row's swipe chips, in render order.</summary>
+    public static IReadOnlyList<IElement> Chips<TComponent>(IRenderedComponent<TComponent> cut, string testId)
+        where TComponent : IComponent =>
+        Host(cut, testId).QuerySelectorAll(".act").ToArray();
+
+    /// <summary>The row's chip with the given label.</summary>
+    public static IElement Chip<TComponent>(IRenderedComponent<TComponent> cut, string testId, string label)
+        where TComponent : IComponent =>
+        Chips(cut, testId).Single(chip => chip.QuerySelector(".label")!.TextContent == label);
+
     /// <summary>The row's swipe host, the element that carries the chip strip next to the row.</summary>
     private static IElement Host<TComponent>(IRenderedComponent<TComponent> cut, string testId)
         where TComponent : IComponent =>

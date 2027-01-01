@@ -7,14 +7,37 @@ using Reqnroll;
 namespace DabRadio.E2E.Tests.Steps;
 
 /// <summary>
-/// The episode-progress flow: the seeded show's rows, the tracker's save, and the cold start's restore. The save has
-/// no UI signal, so the wait reads the app's own log line for it (event 1401), which Debug builds write — these
-/// scenarios run against the Debug app, whose log the failure artifacts already pull.
+/// The episode-progress flow: the seeded show's rows, the tracker's save, the card's progress bar and its seek,
+/// the list's watched management, and the cold start's restore. The save has no UI signal, so the wait reads the
+/// app's own log line for it (event 1401), which Debug builds write — these scenarios run against the Debug app,
+/// whose log the failure artifacts already pull.
 /// </summary>
 [Binding]
 public sealed class EpisodeProgressSteps(WebView web, Native native)
 {
     private const string EpisodeRows = "[data-testid^=\"episode-\"]";
+
+    /// <summary>A press near the bar's right end: the track's geometry gives the x, and the drag's registration
+    /// (the kit's <c>dragging</c> class) is the signal the component is ready for the release. The pointer events
+    /// drive the bar's own handlers, as the swipe steps drive the row's.</summary>
+    private const string PressBarNearEnd = """
+        const track = document.querySelector('[data-testid="episode-progress-track"]');
+        const box = track.getBoundingClientRect();
+        window.__seekX = box.x + box.width * 0.95;
+        track.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch',
+            clientX: window.__seekX, clientY: box.y + box.height / 2 }));
+        """;
+
+    private const string ReleaseBar = """
+        const track = document.querySelector('[data-testid="episode-progress-track"]');
+        track.dispatchEvent(new PointerEvent('pointerup', {
+            bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch',
+            clientX: window.__seekX, clientY: track.getBoundingClientRect().y + 1 }));
+        """;
+
+    private const string BarIsDragging =
+        "return document.querySelector('[data-testid=\"episode-progress-track\"]').classList.contains('dragging');";
 
     [When(@"I open the seeded podcast")]
     public void WhenOpenSeededPodcast()
@@ -35,8 +58,17 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
     [When(@"I stop playback")]
     public void WhenStopPlayback() => web.Tap("stop");
 
-    [When(@"I mark the playing episode watched")]
-    public void WhenMarkWatched() => web.Tap("mark-watched");
+    [When(@"I tap the progress bar near its end")]
+    public void WhenTapProgressBarNearEnd()
+    {
+        web.Eventually(() => web.Exists("episode-progress"), Is.True, "the card showed no progress bar to tap");
+        web.Run(PressBarNearEnd);
+        web.WaitUntil(() => web.Run(BarIsDragging) is true, "the bar did not take the press");
+        web.Run(ReleaseBar);
+    }
+
+    [When(@"I tap the mark-all-watched tick")]
+    public void WhenTapMarkAllWatchedTick() => web.Tap("mark-all-watched");
 
     [When(@"I restart the app")]
     public void WhenRestartApp()
@@ -72,13 +104,54 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
         Assert.That(MarkCount("[data-testid^=episode-] .trailing svg"), Is.EqualTo(1), "only the watched episode's row shows a check");
     }
 
-    [Then(@"the now-playing card shows the mark-watched check")]
-    public void ThenCardShowsCheck() =>
-        web.Eventually(() => web.Exists("mark-watched"), Is.True, "the card did not show the mark-watched check");
+    [Then(@"the now-playing card shows the progress bar with a ""(.*)"" total")]
+    public void ThenCardShowsProgressBarWithTotal(string total)
+    {
+        web.Eventually(() => web.Exists("episode-progress"), Is.True, "the card showed no progress bar");
+        Assert.That(web.Text("episode-progress-total"), Is.EqualTo(total), "the bar showed the wrong total");
+    }
 
-    [Then(@"the mark-watched check is gone")]
-    public void ThenCheckIsGone() =>
-        web.Eventually(() => web.Exists("mark-watched"), Is.False, "the check stayed after marking watched");
+    [Then(@"the progress bar's elapsed is past ""(.*)""")]
+    public void ThenElapsedPast(string start) =>
+        web.Eventually(() => web.Text("episode-progress-elapsed"), Is.Not.EqualTo(start),
+            "the elapsed label never moved as playback went on");
+
+    [Then(@"the progress bar's elapsed jumps close to the ""(.*)"" total")]
+    public void ThenElapsedJumpsCloseToTotal(string total)
+    {
+        var end = ParseClock(total);
+        web.Eventually(() => ParseClock(web.Text("episode-progress-elapsed")), Is.GreaterThan(end - 60),
+            "the tap did not seek the bar near where it landed");
+        Assert.That(ParseClock(web.Text("episode-progress-elapsed")), Is.LessThanOrEqualTo(end),
+            "the seek went past the episode's end");
+    }
+
+    [Then(@"every episode row shows a watched check")]
+    public void ThenEveryRowShowsWatchedCheck() =>
+        web.WaitUntil(() => SeedSteps.SeededEpisodes.All(episode =>
+            MarkCount($"[data-testid=\"episode-{episode.Id}\"] .trailing svg.icon.success") == 1),
+            "not every episode row showed the watched check");
+
+    [Then(@"the row of ""(.*)"" shows no download mark")]
+    public void ThenRowShowsNoDownloadMark(string title)
+    {
+        var episode = SeedSteps.Episode(title);
+        web.Eventually(() => MarkCount($"[data-testid=\"episode-{episode.Id}\"] .trailing svg:not(.success)"),
+            Is.EqualTo(0), "watching the episode did not remove its download mark");
+    }
+
+    [Then(@"the row of ""(.*)"" shows no mark")]
+    public void ThenRowShowsNoMark(string title)
+    {
+        var episode = SeedSteps.Episode(title);
+        web.Eventually(() => MarkCount($"[data-testid=\"episode-{episode.Id}\"] .trailing svg"),
+            Is.EqualTo(0), "the unwatched row kept a mark");
+    }
+
+    [Then(@"the row of ""(.*)"" shows no minutes left")]
+    public void ThenRowShowsNoMinutesLeft(string title) =>
+        Assert.That(web.Text($"episode-{SeedSteps.Episode(title).Id}"), Does.Not.Contain("min left"),
+            "the row still shows minutes left");
 
     [Then(@"the Podcasts tab shows ""(.*)"" restored paused")]
     public void ThenRestoredPaused(string title)
@@ -102,6 +175,15 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
     }
 
     private int MarkCount(string selector) => web.FindAll(selector).Count;
+
+    /// <summary>The clock label "m:ss", or "h:mm:ss" past an hour, as seconds.</summary>
+    private static int ParseClock(string label)
+    {
+        var parts = label.Split(':');
+        return parts.Length == 2
+            ? int.Parse(parts[0]) * 60 + int.Parse(parts[1])
+            : int.Parse(parts[0]) * 3600 + int.Parse(parts[1]) * 60 + int.Parse(parts[2]);
+    }
 
     /// <summary>
     /// Waits for the app's confirmation that the row landed: the tracker logs the save (event 1401) when it writes,

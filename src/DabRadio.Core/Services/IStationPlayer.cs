@@ -24,6 +24,9 @@ public interface IStationPlayer
 
     event Action? StateChanged;
 
+    /// <summary>Fires on each position-cache refresh, about every 500 ms while the player lives.</summary>
+    event Action? PositionChanged;
+
     /// <summary>Starts the station: the only way sound begins; any playing episode stops.</summary>
     void Play(Station station);
 

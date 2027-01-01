@@ -94,6 +94,47 @@ public class EpisodeProgressStoreTests
     }
 
     [Test]
+    public async Task unmark_deletes_an_existing_row()
+    {
+        var store = NewStore();
+        await store.MarkWatchedAsync(Episode);
+
+        await store.UnmarkWatchedAsync(Episode);
+
+        Assert.That(await store.GetAsync(Episode.Id), Is.Null, "the row goes entirely: unwatched, with no saved position");
+    }
+
+    [Test]
+    public async Task unmark_on_a_rowless_episode_is_a_no_op()
+    {
+        var store = NewStore();
+
+        await store.UnmarkWatchedAsync(Episode);
+
+        Assert.That(await store.GetAsync(Episode.Id), Is.Null, "an episode with no row stays rowless, and nothing throws");
+    }
+
+    [Test]
+    public async Task unmark_does_not_touch_other_rows()
+    {
+        var store = NewStore();
+        var other = Episode with { Id = "ep-117" };
+        await store.MarkWatchedAsync(Episode);
+        await store.MarkWatchedAsync(other);
+
+        await store.UnmarkWatchedAsync(Episode);
+        var gone = await store.GetAsync(Episode.Id);
+        var kept = await store.GetAsync(other.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gone, Is.Null);
+            Assert.That(kept, Is.Not.Null, "the other episode's row survives");
+            Assert.That(kept!.Watched, Is.True);
+        });
+    }
+
+    [Test]
     public async Task Last_in_progress_orders_by_updated_and_skips_watched_and_zero()
     {
         var baseTime = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);

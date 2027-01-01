@@ -69,6 +69,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
     public event Action? StateChanged;
 
+    public event Action? PositionChanged;
+
     /// <summary>The live player the media session wraps, or null before the first play.</summary>
     internal IExoPlayer? NativePlayer
     {
@@ -606,6 +608,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
 
         handler.PostDelayed(runnable, PositionCacheIntervalMs);
+        PositionChanged?.Invoke();
     }
 
     private void OnSeek(long positionMs)

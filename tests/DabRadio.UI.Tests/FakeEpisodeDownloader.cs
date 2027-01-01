@@ -8,7 +8,7 @@ namespace DabRadio.UI.Tests;
 /// row's Downloading/Queued look reads. <see cref="RaiseStateChanged"/> and <see cref="RaiseEvicted"/> drive the
 /// page the way the real downloader does. <see cref="DownloadAsync"/>, <see cref="RemoveAsync"/> and
 /// <see cref="UndoRemoveAsync"/> mirror the real downloader's store writes when <see cref="Store"/> is set, so a
-/// row's ⬇ follows a completion, a remove and an undo.</summary>
+/// row's ⬇ follows a completion, a remove, an undo and a watched mark.</summary>
 public sealed class FakeEpisodeDownloader : IEpisodeDownloader
 {
     private readonly Dictionary<string, EpisodeDownloadRecord> removedRecords = [];
@@ -113,9 +113,12 @@ public sealed class FakeEpisodeDownloader : IEpisodeDownloader
         return Task.CompletedTask;
     }
 
-    public Task DeleteAsync(string episodeId)
+    public async Task DeleteAsync(string episodeId)
     {
         Deleted.Add(episodeId);
-        return Task.CompletedTask;
+        if (Store is { } store)
+        {
+            await store.RemoveAsync(episodeId);
+        }
     }
 }

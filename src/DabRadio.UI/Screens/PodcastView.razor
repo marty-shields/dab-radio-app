@@ -16,10 +16,6 @@
         {
             <Card TestId="now-playing">
                 <div class="favourite-row">
-                    @if (!IsWatched)
-                    {
-                        <IconButton Icon="IconName.Check" AriaLabel="Mark watched" TestId="mark-watched" OnClick="OnMarkWatched" />
-                    }
                     <IconButton Icon="@(IsFavourite ? IconName.StarFilled : IconName.Star)"
                                 AriaLabel="@(IsFavourite ? "Saved" : "Save show")"
                                 TestId="favourite"
@@ -56,6 +52,12 @@
                                 <IconButton Icon="IconName.Play" Style="IconButtonStyle.Filled" AriaLabel="Play" TestId="play" OnClick="() => OnPlay.InvokeAsync(Episode!)" />
                             }
                         </div>
+                        @if (Duration is { } duration)
+                        {
+                            <div class="progress">
+                                <SeekBar Value="Position" Max="duration" OnSeek="OnSeek" TestId="episode-progress" AriaLabel="Episode position" />
+                            </div>
+                        }
                     }
                 </div>
             </Card>
@@ -87,9 +89,14 @@
     [Parameter]
     public bool IsFavourite { get; set; }
 
-    /// <summary>True when the playing episode is watched; the check button hides and the episode plays from the start.</summary>
+    /// <summary>Where the playing episode has reached; the bar's value and elapsed label.</summary>
     [Parameter]
-    public bool IsWatched { get; set; }
+    public TimeSpan Position { get; set; }
+
+    /// <summary>The playing episode's duration as the player reports it; null hides the bar — an unknown duration,
+    /// or a state whose transport the bar does not replace.</summary>
+    [Parameter]
+    public TimeSpan? Duration { get; set; }
 
     /// <summary>Error reason when failed.</summary>
     [Parameter]
@@ -107,9 +114,9 @@
     [Parameter]
     public EventCallback OnToggleFavourite { get; set; }
 
-    /// <summary>Raised when the check is tapped; marks the playing episode watched.</summary>
+    /// <summary>Raised when the progress bar is tapped or dragged; carries the chosen position.</summary>
     [Parameter]
-    public EventCallback OnMarkWatched { get; set; }
+    public EventCallback<TimeSpan> OnSeek { get; set; }
 
     /// <summary>Raised when Pause is tapped.</summary>
     [Parameter]
@@ -131,20 +138,15 @@
     [Parameter]
     public EventCallback OnOpenSettings { get; set; }
 
-    /// <summary>The card's detail line: show · date · duration, omitting the parts the episode does not carry.</summary>
+    /// <summary>The card's detail line: show · date, omitting the parts the episode does not carry.</summary>
     private string? Meta
     {
         get
         {
-            var parts = new List<string>(3) { Episode!.ShowName };
+            var parts = new List<string>(2) { Episode!.ShowName };
             if (Episode.PublishedText is { } published)
             {
                 parts.Add(published);
-            }
-
-            if (Episode.DurationText is { } duration)
-            {
-                parts.Add(duration);
             }
 
             return string.Join(" · ", parts);

@@ -77,6 +77,18 @@ public abstract class ComponentTestBase
         Context.Services.AddSingleton<IAppVersion>(new SampleAppVersion());
     }
 
+    /// <summary>Stubs the kit SeekBar's pointer module: the import, the listen call, and — with a box — the
+    /// geometry a tap needs (the track spans 200px at x=0, so a clientX is the position's share of the episode).</summary>
+    protected void SeekModule(bool withBox = false)
+    {
+        var module = Context.JSInterop.SetupModule("./_content/Shields.UI/Components/Inputs/SeekBar.razor.js");
+        module.SetupVoid("listen", _ => true);
+        if (withBox)
+        {
+            module.Setup<double[]>("begin", _ => true).SetResult([0d, 200d]);
+        }
+    }
+
     [TearDown]
     public void DisposeContext() => Context.Dispose();
 

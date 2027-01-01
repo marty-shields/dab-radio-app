@@ -30,10 +30,23 @@ public sealed class EpisodeDownloadsSteps(WebView web)
         return row.closest('[data-listrow]').classList.contains('open');
         """;
 
-    /// <summary>The row's one chip: the swipe wrapper holds the chip strip beside the row.</summary>
+    /// <summary>The row's chip with the given label: the swipe wrapper holds the chip strip beside the row, and a
+    /// row can wear more than one chip.</summary>
     private const string ChipOfRow = """
         const host = arguments[0].closest('[data-listrow]');
-        return host ? host.querySelector('button.act') : null;
+        if (!host) {
+            return null;
+        }
+
+        const label = arguments[1];
+        for (const chip of host.querySelectorAll('button.act')) {
+            const text = chip.querySelector('.label');
+            if (text && text.textContent.trim() === label) {
+                return chip;
+            }
+        }
+
+        return null;
         """;
 
     /// <summary>Whether the named row's swipe host is open; null when the row is gone, which is not open.</summary>
@@ -49,9 +62,9 @@ public sealed class EpisodeDownloadsSteps(WebView web)
         var episode = SeedSteps.Episode(title);
         SwipeOpen(episode.Id);
         var row = web.Find($"episode-{episode.Id}");
-        var chip = (IWebElement)AppiumSetup.Driver.ExecuteScript(ChipOfRow, row)!;
-        Assert.That(chip.Text.Trim(), Is.EqualTo(chipLabel), "the row's chip was not the one expected");
-        chip.Click();
+        var chip = (IWebElement?)AppiumSetup.Driver.ExecuteScript(ChipOfRow, row, chipLabel);
+        Assert.That(chip, Is.Not.Null, $"the row's swipe did not offer a {chipLabel} chip");
+        chip!.Click();
     }
 
     [When(@"I swipe the row of ""(.*)"" open")]
