@@ -66,7 +66,6 @@ public partial class EventIdTests
             ["PlaybackStarted"] = 5052,
             ["PlaybackFailed"] = 5053,
             ["ServiceStarted"] = 5054,
-            ["ForegroundPromotionFailed"] = 5055,
             ["StreamResolveFallback"] = 5056,
         }));
 

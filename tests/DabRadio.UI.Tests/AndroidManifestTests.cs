@@ -28,6 +28,22 @@ public class AndroidManifestTests
     }
 
     [Test]
+    public void MediaButtonReceiver_Is_Declared()
+    {
+        var manifest = XDocument.Parse(RepoFiles.Read("src", "DabRadio.App", "Platforms", "Android", "AndroidManifest.xml"));
+        var receiver = manifest.Root!.Element("application")!.Elements("receiver")
+            .Single(e => (string?)e.Attribute(Android + "name") == "androidx.media3.session.MediaButtonReceiver");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)receiver.Attribute(Android + "exported"), Is.EqualTo("true"));
+            Assert.That(receiver.Elements("intent-filter").Elements("action")
+                    .Select(action => (string?)action.Attribute(Android + "name")),
+                Has.Member("android.intent.action.MEDIA_BUTTON"));
+        });
+    }
+
+    [Test]
     public void Application_WiresTheIconAndTheBackupPlaceholders()
     {
         var manifest = XDocument.Parse(RepoFiles.Read("src", "DabRadio.App", "Platforms", "Android", "AndroidManifest.xml"));
