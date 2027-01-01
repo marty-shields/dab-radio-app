@@ -58,6 +58,51 @@ public class RadioBrowserClientTests
     }
 
     [Test]
+    public async Task Search_walks_every_page_until_a_short_one()
+    {
+        // The API serves the list in pages of 1000; without the walk, every station past the last
+        // name of a full page (LBC, talkSPORT, Talk Radio…) is missing from the app.
+        var handler = new PagedStubHandler([Rows(1000, i => $"Station {i:0000}"), LastPage()]);
+        using var client = new RadioBrowserClient(handler);
+
+        var result = await client.SearchAsync();
+
+        var stations = result.Loaded();
+        Assert.Multiple(() =>
+        {
+            Assert.That(handler.Requests.Select(request => request.RequestUri!.Query).ToList(), Has.Count.EqualTo(2),
+                "one request per page, no more");
+            Assert.That(handler.Requests[0].RequestUri!.Query, Does.Contain("limit=1000").And.Contain("offset=0"));
+            Assert.That(handler.Requests[1].RequestUri!.Query, Does.Contain("limit=1000").And.Contain("offset=1000"));
+            Assert.That(stations, Has.Count.EqualTo(1002));
+            Assert.That(stations.Select(station => station.Name), Does.Contain("LBC Radio").And.Contain("talkSPORT"),
+                "the stations past the first page's cutoff are in the result");
+        });
+    }
+
+    [Test]
+    public async Task Search_returns_failed_when_a_later_page_fails()
+    {
+        using var client = new RadioBrowserClient(new PagedStubHandler([Rows(1000, i => $"Station {i:0000}")], failFromPage: 1));
+
+        var result = await client.SearchAsync();
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
+    private static string LastPage() =>
+        """
+        [
+          {"stationuuid":"uuid-lbc","name":"LBC Radio","url_resolved":"https://stream.example/lbc.mp3"},
+          {"stationuuid":"uuid-talksport","name":"talkSPORT","url_resolved":"https://stream.example/talksport.mp3"}
+        ]
+        """;
+
+    private static string Rows(int count, Func<int, string> name) =>
+        "[" + string.Join(',', Enumerable.Range(0, count)
+            .Select(i => $$"""{"stationuuid":"uuid-{{i}}","name":"{{name(i)}}","url_resolved":"https://stream.example/{{i}}.mp3"}""")) + "]";
+
+    [Test]
     public async Task ResolveStream_requests_url_endpoint()
     {
         var handler = new StubHandler("""{"ok":true,"url":"https://stream.example/url.mp3"}""");
@@ -139,6 +184,26 @@ public class RadioBrowserClientTests
         using var stream = typeof(RadioBrowserClientTests).Assembly.GetManifestResourceStream("DabRadio.Core.Tests.Fixtures.stations-search.json")!;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
+    }
+
+    private sealed class PagedStubHandler(string[] pages, int failFromPage = -1) : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            if (Requests.Count - 1 == failFromPage)
+            {
+                throw new HttpRequestException("down");
+            }
+
+            var body = pages[Math.Min(Requests.Count - 1, pages.Length - 1)];
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
     }
 
     private sealed class StubHandler(string? body, Exception? error = null) : HttpMessageHandler
