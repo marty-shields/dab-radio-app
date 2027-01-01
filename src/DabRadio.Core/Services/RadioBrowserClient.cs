@@ -14,6 +14,9 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
     private static readonly Uri SearchUri = new(
         "https://de1.api.radio-browser.info/json/stations/search?countrycode=GB&hidebroken=true&order=name");
 
+    /// <summary>The API serves the list in pages of this many rows; the app needs every station, so the walk ends only on a short page.</summary>
+    private const int PageSize = 1000;
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     // Trailing text that says nothing about which station a stream is: quality tags ("(128k)",
@@ -46,17 +49,27 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
 
     public async Task<ReadResult<IReadOnlyList<Station>>> SearchAsync(CancellationToken cancellationToken = default)
     {
-        Row[]? rows;
+        List<Row> rows = [];
         try
         {
-            rows = await http.GetFromJsonAsync<Row[]>(SearchUri, Json, cancellationToken);
+            // One page holds only the first alphabet of stations; without the walk, every station past
+            // the last name of a full page is missing from the app.
+            for (var offset = 0; ; offset += PageSize)
+            {
+                var page = await http.GetFromJsonAsync<Row[]>($"{SearchUri}&limit={PageSize}&offset={offset}", Json, cancellationToken);
+                if (page is null)
+                {
+                    return new ReadFailed();
+                }
+
+                rows.AddRange(page);
+                if (page.Length < PageSize)
+                {
+                    break;
+                }
+            }
         }
         catch (Exception e) when (e is HttpRequestException or JsonException)
-        {
-            return new ReadFailed();
-        }
-
-        if (rows is null)
         {
             return new ReadFailed();
         }
