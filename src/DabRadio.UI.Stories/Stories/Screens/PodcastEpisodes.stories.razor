@@ -56,6 +56,26 @@
         </Template>
     </Story>
 
+    <Story Name="Chunked">
+        <Description>
+            <p>A show too long to render at once: the first fifty episodes render and a full-width "Show more (5 left)" button below them adds the next fifty on tap, its count dropping with each tap until the button disappears. A long list stays quick to open and scroll, and swiping a row stays instant however many episodes the show holds.</p>
+        </Description>
+        <Template>
+            <PodcastEpisodesView
+                Show="@SampleData.PodcastStateShow"
+                Episodes="@SampleData.PodcastChunkedEpisodes"
+                OnBack="_ => { }"
+                OnRetry="_ => { }"
+                OnPick="_ => { }"
+                OnDownload="_ => { }"
+                OnCancel="_ => { }"
+                OnRemove="_ => { }"
+                OnMarkAllWatched="_ => { }"
+                OnMarkWatched="_ => { }"
+                OnUnmarkWatched="_ => { }" />
+        </Template>
+    </Story>
+
     <Story Name="Load failed">
         <Template>
             <PodcastEpisodesView

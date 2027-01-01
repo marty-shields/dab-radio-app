@@ -444,6 +444,97 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task mark_all_passes_only_unwatched_episodes_in_one_bulk_call()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        Progress.Seed(SampleData.PodcastEpisodes[1], 0, 0, watched: true); // Ep 117 already watched.
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Progress.MarkedWatchedBatches, Has.Count.EqualTo(1), "one bulk call, not one per episode");
+            Assert.That(Progress.MarkedWatchedBatches[0].Select(e => e.Id), Is.EqualTo(new[] { "ep-118", "ep-116" }), "the watched row stays out, feed order");
+        });
+    }
+
+    [Test]
+    public async Task mark_all_shows_spinner_while_running_and_tick_afterwards()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var gate = new TaskCompletionSource();
+        Progress.BatchGate = gate.Task;
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=mark-all-watched-busy]"), Is.Not.Null, "the tap has an immediate answer");
+            Assert.That(cut.FindAll("[data-testid=mark-all-watched]"), Is.Empty, "the tick gives way to the spinner");
+        });
+
+        gate.SetResult();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=mark-all-watched]"), Is.Not.Null, "the tick returns when the batch lands");
+            Assert.That(cut.FindAll("[data-testid=mark-all-watched-busy]"), Is.Empty);
+            Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { "ep-118", "ep-117", "ep-116" }), "the batch applied while it ran");
+        });
+    }
+
+    [Test]
+    public async Task mark_all_snackbar_reports_count_and_is_silent_when_nothing_to_mark()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        Progress.Seed(SampleData.PodcastEpisodes[0], 0, 0, watched: true); // One of the three already watched.
+        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(snackbar.Current!.Text, Is.EqualTo("Marked 2 episodes watched"), "the count is what the tick marked, not the list's size");
+
+        snackbar.Dismiss();
+        cut.Find("[data-testid=mark-all-watched]").Click(); // Every row is watched now.
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snackbar.Current, Is.Null, "nothing marked, nothing to say");
+            Assert.That(Progress.MarkedWatchedBatches, Has.Count.EqualTo(2), "the second tap still reaches the store");
+            Assert.That(Progress.MarkedWatchedBatches[1], Is.Empty, "with nothing in it");
+        });
+    }
+
+    [Test]
+    public async Task mark_all_removes_downloads_only_where_present()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        DownloadStore.Seed(SampleData.PodcastEpisodes[1]); // Ep 117 holds the show's only download record.
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { "ep-118", "ep-117", "ep-116" }), "all three still get marked");
+            Assert.That(Downloader.Deleted, Is.EqualTo(new[] { "ep-117" }), "only the episode with a record loses its file");
+        });
+    }
+
+    [Test]
     public async Task mark_watched_chip_marks_and_deletes_download()
     {
         await SavedPodcasts.SaveAsync(Show);

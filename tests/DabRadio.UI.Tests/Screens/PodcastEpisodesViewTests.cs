@@ -396,6 +396,104 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
+    public void large_list_renders_first_fifty_with_show_more()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastChunkedEpisodes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=episode-]"), Has.Count.EqualTo(50), "the first fifty render, not all fifty-five");
+            Assert.That(cut.Find("[data-testid=episode-ep-255]").TextContent, Does.Contain("Ep 255"), "the newest episode leads");
+            Assert.That(cut.Find("[data-testid=episodes-show-more]").TextContent, Does.Contain("Show more (5 left)"));
+        });
+
+        var small = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes));
+
+        Assert.That(small.FindAll("[data-testid=episodes-show-more]"), Is.Empty, "a list that fits shows every row, no button");
+    }
+
+    [Test]
+    public void show_more_appends_next_fifty_until_all_shown()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, Episodes(120)));
+
+        cut.Find("[data-testid=episodes-show-more]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=episode-]"), Has.Count.EqualTo(100), "the tap appends the next fifty");
+            Assert.That(cut.Find("[data-testid=episodes-show-more]").TextContent, Does.Contain("Show more (20 left)"), "and the count drops with them");
+        });
+
+        cut.Find("[data-testid=episodes-show-more]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=episode-]"), Has.Count.EqualTo(120), "the last tap shows the rest");
+            Assert.That(cut.FindAll("[data-testid=episodes-show-more]"), Is.Empty, "and the button goes when nothing is left");
+        });
+    }
+
+    [Test]
+    public void reload_resets_chunk_to_fifty()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, Episodes(120)));
+
+        cut.Find("[data-testid=episodes-show-more]").Click();
+        Assert.That(cut.FindAll("[data-testid^=episode-]"), Has.Count.EqualTo(100), "tapped once, a hundred rows show");
+
+        cut.Render(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, Episodes(60)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=episode-]"), Has.Count.EqualTo(50), "a replaced list starts over at fifty");
+            Assert.That(cut.Find("[data-testid=episodes-show-more]").TextContent, Does.Contain("Show more (10 left)"));
+        });
+    }
+
+    [Test]
+    public void row_states_resolve_with_three_thousand_episodes()
+    {
+        var episodes = Episodes(3000);
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, episodes)
+            .Add(x => x.Progress,
+            [
+                new EpisodeProgressRecord { Id = "ep-9000", Watched = true },
+                new EpisodeProgressRecord { Id = "ep-8999", PositionSeconds = 2160, DurationSeconds = 2880 },
+            ])
+            .Add(x => x.Downloads, [DownloadRecord(episodes[2])])
+            .Add(x => x.QueuedIds, new[] { "ep-8997" })
+            .Add(x => x.DownloadingId, "ep-8996")
+            .Add(x => x.Percent, 42));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=episode-]"), Has.Count.EqualTo(50), "still fifty rows, however long the feed");
+            var watched = cut.Find("[data-testid=episode-ep-9000] .trailing");
+            Assert.That(watched.QuerySelector("svg")!.GetAttribute("class"), Does.Contain("success"), "row 0: the watched ✓");
+            Assert.That(cut.Find("[data-testid=episode-ep-8999]").TextContent, Does.Contain("12 min left"), "row 1: in progress");
+            var downloaded = cut.Find("[data-testid=episode-ep-8998] .trailing");
+            Assert.That(downloaded.QuerySelector("svg")!.GetAttribute("class"), Does.Not.Contain("success"), "row 2: the downloaded ⬇");
+            Assert.That(cut.Find("[data-testid=episode-ep-8997] .detail").TextContent, Is.EqualTo("Queued"), "row 3: waiting its turn");
+            Assert.That(cut.Find("[data-testid=episode-ep-8996] .detail").TextContent, Is.EqualTo("Downloading · 42%"), "row 4: in flight");
+            Assert.That(cut.FindAll("[data-testid=episode-ep-8995] .trailing"), Is.Empty, "row 5: fresh, no mark");
+            Assert.That(cut.Find("[data-testid=episode-ep-8995]").TextContent, Does.Not.Contain("min left"), "and no aside");
+        });
+    }
+
+    [Test]
     public void Download_chip_raises_OnDownload_with_the_episode()
     {
         PodcastEpisode? downloaded = null;
@@ -461,18 +559,32 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     /// <summary>A download record for an episode, as if its download had completed.</summary>
-    private static EpisodeDownloadRecord DownloadRecord(string episodeId)
+    private static EpisodeDownloadRecord DownloadRecord(string episodeId) =>
+        DownloadRecord(SampleData.PodcastEpisodes.Single(e => e.Id == episodeId));
+
+    /// <summary>A download record for an episode, as if its download had completed.</summary>
+    private static EpisodeDownloadRecord DownloadRecord(PodcastEpisode episode) => new()
     {
-        var episode = SampleData.PodcastEpisodes.Single(e => e.Id == episodeId);
-        return new EpisodeDownloadRecord
-        {
-            Id = episode.Id,
-            Title = episode.Title,
-            FilePath = $"/downloads/{episode.Id}.mp3",
-            SizeBytes = 1024,
-            CompletedUtc = DateTimeOffset.UtcNow,
-        };
-    }
+        Id = episode.Id,
+        Title = episode.Title,
+        FilePath = $"/downloads/{episode.Id}.mp3",
+        SizeBytes = 1024,
+        CompletedUtc = DateTimeOffset.UtcNow,
+    };
+
+    /// <summary>A generated episode list of <paramref name="count"/> episodes, newest first, for the scale
+    /// tests; its ids stay clear of the sample feed's.</summary>
+    private static IReadOnlyList<PodcastEpisode> Episodes(int count) =>
+    [
+        ..Enumerable.Range(0, count).Select(i => new PodcastEpisode(
+            $"ep-{9000 - i}",
+            "show-scale",
+            "Scale Show",
+            $"Ep {9000 - i}",
+            new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero).AddDays(-i),
+            "48:00",
+            $"https://media.example/ep-{9000 - i}.mp3")),
+    ];
 
     /// <summary>The row's swipe host, the element that carries the chip strip next to the row.</summary>
     private static IElement Host(IRenderedComponent<PodcastEpisodesView> cut, string testId) =>

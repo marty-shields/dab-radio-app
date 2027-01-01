@@ -135,6 +135,84 @@ public class EpisodeProgressStoreTests
     }
 
     [Test]
+    public async Task bulk_marks_every_episode_watched()
+    {
+        var store = NewStore();
+        await store.SaveProgressAsync(Episode, TimeSpan.FromSeconds(2160), TimeSpan.FromSeconds(2880)); // An in-progress row the batch overwrites.
+        await store.SaveProgressAsync(Episode with { Id = "ep-100" }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(2880)); // Not passed, so it keeps its place.
+
+        await store.MarkWatchedBatchAsync([Episode, Episode with { Id = "ep-117" }, Episode with { Id = "ep-116" }]);
+
+        var records = await NewStore().AllAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(records, Has.Count.EqualTo(4), "the three passed episodes watched, the untouched one still there");
+            var watched = records.Where(r => r.Watched).ToList();
+            Assert.That(watched.Select(r => r.Id), Is.EquivalentTo(new[] { "ep-118", "ep-117", "ep-116" }));
+            Assert.That(watched.Select(r => r.PositionSeconds), Has.All.EqualTo(0), "a watched row keeps no position, overwriting any saved place");
+            Assert.That(records.Single(r => r.Id == "ep-117").ToEpisode(), Is.EqualTo(Episode with { Id = "ep-117" }), "the row rebuilds the episode it was passed");
+            var untouched = records.Single(r => r.Id == "ep-100");
+            Assert.That(untouched.Watched, Is.False, "an episode the batch never saw keeps its own row");
+            Assert.That(untouched.PositionSeconds, Is.EqualTo(60), "and its saved place");
+        });
+    }
+
+    [Test]
+    public async Task bulk_of_more_than_five_hundred_writes_all_batches()
+    {
+        var episodes = Enumerable.Range(0, 1200).Select(i => Episode with { Id = $"ep-{i:0000}" }).ToList();
+
+        await NewStore().MarkWatchedBatchAsync(episodes);
+
+        var records = await NewStore().AllAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(records, Has.Count.EqualTo(1200), "the batches — 500, 500 and 200 — all landed");
+            Assert.That(records.Select(r => r.Watched), Has.All.True);
+        });
+    }
+
+    [Test]
+    public async Task bulk_empty_is_noop()
+    {
+        var store = NewStore();
+
+        await store.MarkWatchedBatchAsync([]);
+
+        var records = await store.AllAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(records, Is.Empty);
+            Assert.That(LoggedEvents.Of(logger), Is.Empty, "nothing to write, nothing to log");
+        });
+    }
+
+    [Test]
+    public async Task bulk_failing_batch_logs_and_continues()
+    {
+        var store = NewStore();
+        await connection.CreateTableAsync<EpisodeProgressRecord>(); // The schema the store's first use would create.
+        // One row of the first batch aborts its insert, so the batch's whole transaction fails and rolls back.
+        await connection.ExecuteAsync(
+            "CREATE TRIGGER fail_bulk BEFORE INSERT ON EpisodeProgressRecord WHEN NEW.Id = 'ep-0010' " +
+            "BEGIN SELECT RAISE(ABORT, 'bulk boom'); END;");
+
+        await store.MarkWatchedBatchAsync(Enumerable.Range(0, 600).Select(i => Episode with { Id = $"ep-{i:0000}" }).ToList());
+
+        var records = await NewStore().AllAsync();
+        var logged = LoggedEvents.Of(logger);
+        Assert.Multiple(() =>
+        {
+            Assert.That(logged, Has.Count.EqualTo(1), "one failed batch, one line");
+            Assert.That(logged[0].Id, Is.EqualTo(CoreEvent.EpisodeProgressStoreFailed));
+            Assert.That(logged[0].Message, Does.Contain("bulk boom"), "the log carries the cause");
+            Assert.That(records, Has.Count.EqualTo(100), "the failed batch wrote nothing and the next batch still ran");
+            Assert.That(records.Select(r => r.Id), Does.Not.Contain("ep-0000"), "the failed batch's transaction rolled back with its early rows");
+            Assert.That(records.Select(r => r.Id), Does.Contain("ep-0599"), "the last batch's rows are all there");
+        });
+    }
+
+    [Test]
     public async Task Last_in_progress_orders_by_updated_and_skips_watched_and_zero()
     {
         var baseTime = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);

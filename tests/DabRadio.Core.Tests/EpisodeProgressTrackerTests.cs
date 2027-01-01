@@ -216,6 +216,8 @@ public class EpisodeProgressTrackerTests
             return Task.CompletedTask;
         }
 
+        public Task MarkWatchedBatchAsync(IReadOnlyList<PodcastEpisode> episodes) => Task.CompletedTask;
+
         public Task UnmarkWatchedAsync(PodcastEpisode episode) => Task.CompletedTask;
 
         public Task<EpisodeProgressRecord?> GetAsync(string id) => Task.FromResult<EpisodeProgressRecord?>(null);
@@ -285,6 +287,8 @@ public class EpisodeProgressTrackerTests
         }
 
         public Task MarkWatchedAsync(PodcastEpisode episode) => Task.CompletedTask;
+
+        public Task MarkWatchedBatchAsync(IReadOnlyList<PodcastEpisode> episodes) => Task.CompletedTask;
 
         public Task UnmarkWatchedAsync(PodcastEpisode episode) => Task.CompletedTask;
 

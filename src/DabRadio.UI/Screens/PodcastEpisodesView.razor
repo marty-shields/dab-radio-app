@@ -3,7 +3,14 @@
     <Actions>
         @if (!Loading && !Failed && Episodes.Count > 0)
         {
-            <IconButton Icon="IconName.Check" AriaLabel="Mark all watched" TestId="mark-all-watched" OnClick="OnMarkAllWatched" />
+            @if (MarkingAll)
+            {
+                <Spinner Label="" TestId="mark-all-watched-busy" />
+            }
+            else
+            {
+                <IconButton Icon="IconName.Check" AriaLabel="Mark all watched" TestId="mark-all-watched" OnClick="OnMarkAllWatched" />
+            }
         }
     </Actions>
     <Status>
@@ -39,18 +46,22 @@
         else
         {
             <div class="section">
-                @foreach (var episode in Episodes)
+                @foreach (var episode in Episodes.Take(VisibleCount))
                 {
-                    var saved = Progress.FirstOrDefault(p => p.Id == episode.Id);
+                    var saved = progressById.TryGetValue(episode.Id, out var row) ? row : null;
                     var downloading = DownloadingId == episode.Id;
-                    var queued = QueuedIds.Contains(episode.Id);
+                    var queued = queuedIdSet.Contains(episode.Id);
                     var watched = saved is { Watched: true };
-                    var downloaded = !downloading && !queued && Downloads.Any(d => d.Id == episode.Id);
+                    var downloaded = !downloading && !queued && downloadsById.ContainsKey(episode.Id);
                     var aside = saved is { Watched: false, PositionSeconds: > 0 } ? RemainingText(saved) : null;
                     <ListRow Text="@episode.Title" Detail="@DetailText(episode, downloading, queued)" Aside="@aside"
                              Trailing="@TrailingMark(downloading, queued, watched, downloaded)"
                              SwipeActions="@ActionsFor(episode, watched, downloaded, downloading, queued)"
                              TestId="@($"episode-{episode.Id}")" OnClick="() => OnPick.InvokeAsync(episode)" />
+                }
+                @if (VisibleCount < Episodes.Count)
+                {
+                    <AppButton Variant="ButtonVariant.Secondary" FullWidth TestId="episodes-show-more" OnClick="ShowMore">Show more (@(Episodes.Count - VisibleCount) left)</AppButton>
                 }
             </div>
         }
@@ -95,6 +106,10 @@
     [Parameter]
     public IReadOnlyList<EpisodeDownloadRecord> Downloads { get; set; } = [];
 
+    /// <summary>True while mark-all-watched runs; the top bar's tick gives way to a spinner.</summary>
+    [Parameter]
+    public bool MarkingAll { get; set; }
+
     /// <summary>Raised when the back button is tapped.</summary>
     [Parameter]
     public EventCallback OnBack { get; set; }
@@ -136,6 +151,34 @@
 
     /// <summary>The downloaded row's end mark: the kit's ⬇, in the text colour.</summary>
     private static readonly RenderFragment DownloadedMark = @<Icon Name="IconName.Download" />;
+
+    /// <summary>Episodes shown at a time; Show more appends another chunk, and a replaced list starts over.</summary>
+    private const int ChunkSize = 50;
+
+    private int visibleCount = ChunkSize;
+    private IReadOnlyList<PodcastEpisode>? seenEpisodes;
+    private Dictionary<string, EpisodeProgressRecord> progressById = [];
+    private Dictionary<string, EpisodeDownloadRecord> downloadsById = [];
+    private HashSet<string> queuedIdSet = [];
+
+    /// <summary>The rows rendered so far, capped at the episode list's length.</summary>
+    private int VisibleCount => Math.Min(visibleCount, Episodes.Count);
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (!ReferenceEquals(Episodes, seenEpisodes))
+        {
+            seenEpisodes = Episodes;
+            visibleCount = ChunkSize;
+        }
+
+        progressById = Progress.ToDictionary(p => p.Id);
+        downloadsById = Downloads.ToDictionary(d => d.Id);
+        queuedIdSet = QueuedIds.ToHashSet();
+        return Task.CompletedTask;
+    }
+
+    private void ShowMore() => visibleCount = Math.Min(visibleCount + ChunkSize, Episodes.Count);
 
     /// <summary>The detail line: the download's state while one runs, else the episode's published date.</summary>
     private string? DetailText(PodcastEpisode episode, bool downloading, bool queued) =>
