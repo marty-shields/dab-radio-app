@@ -1,6 +1,8 @@
 Feature: Episode Progress
   The episode list shows where listening stands: an untouched row wears no mark, an in-progress row shows its
-  minutes left, a watched row wears a ✓, and a cold start restores the last in-progress episode paused.
+  minutes left, a watched row wears a ✓, and a cold start restores the last in-progress episode paused. The
+  now-playing card's progress bar follows playback and seeks where it is tapped, and watched state is managed
+  from the list: a row's swipe marks or unmarks one episode, the top bar's tick marks the whole show.
 
   # Every scenario starts from a fresh install (the hook clears the app's data) with one saved show seeded (Given):
   # its feed and its 300-second silent enclosure are served by e2e-run.sh, so nothing depends on a third-party host.
@@ -33,15 +35,57 @@ Feature: Episode Progress
     Then the Podcasts tab shows "E2E Episode Two" restored paused
 
   @smoke
-  Scenario: Marking watched hides the check and the episode does not return
+  Scenario: The playing episode's card shows a progress bar that follows playback
     Given the device holds a seeded podcast show
     When I open the seeded podcast
     When I play the episode "E2E Episode One"
-    Then the now-playing card shows the mark-watched check
-    When I stop playback
-    When I mark the playing episode watched
-    Then the mark-watched check is gone
+    Then the now-playing card shows the progress bar with a "5:00" total
+    Then the app saves the progress of "E2E Episode One"
+    Then the progress bar's elapsed is past "0:00"
+
+  @smoke
+  Scenario: Tapping the bar seeks near where the tap lands
+    Given the device holds a seeded podcast show
     When I open the seeded podcast
+    When I play the episode "E2E Episode One"
+    When I tap the progress bar near its end
+    Then the progress bar's elapsed jumps close to the "5:00" total
+
+  @smoke
+  Scenario: Marking a fresh episode watched
+    Given the device holds a seeded podcast show
+    When I open the seeded podcast
+    When I swipe the row of "E2E Episode One" and tap its "Mark watched" chip
     Then the row of "E2E Episode One" shows a watched check
+    And the row of "E2E Episode One" shows no minutes left
+
+  @smoke
+  Scenario: Marking a downloaded episode watched removes the download
+    Given the device holds a seeded podcast show
+    When I open the seeded podcast
+    When I swipe the row of "E2E Episode One" and tap its "Download" chip
+    Then the row of "E2E Episode One" shows a download mark
+    When I swipe the row of "E2E Episode One" and tap its "Mark watched" chip
+    Then the row of "E2E Episode One" shows a watched check
+    And the row of "E2E Episode One" shows no download mark
+
+  @smoke
+  Scenario: Unmarking a watched episode
+    Given the device holds a seeded podcast show
+    When I open the seeded podcast
+    When I swipe the row of "E2E Episode One" and tap its "Mark watched" chip
+    When I swipe the row of "E2E Episode One" and tap its "Unwatch" chip
+    Then the row of "E2E Episode One" shows "28 Dec 2026"
+    And the row of "E2E Episode One" shows no mark
+    And the row of "E2E Episode One" shows no minutes left
+
+  @smoke
+  Scenario: Bulk tick marks the show watched
+    Given the device holds a seeded podcast show
+    When I open the seeded podcast
+    When I swipe the row of "E2E Episode Two" and tap its "Mark watched" chip
+    When I tap the mark-all-watched tick
+    Then every episode row shows a watched check
     When I restart the app
-    Then the Podcasts tab shows no episode
+    When I open the seeded podcast
+    Then every episode row shows a watched check

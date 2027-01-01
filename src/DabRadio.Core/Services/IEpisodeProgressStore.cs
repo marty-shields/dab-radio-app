@@ -16,6 +16,9 @@ public interface IEpisodeProgressStore
     /// <summary>Marks the episode watched, deleting any saved position; an episode with no row yet gets one.</summary>
     Task MarkWatchedAsync(PodcastEpisode episode);
 
+    /// <summary>Deletes the episode's row: the episode is unwatched with no saved position, and plays from 0 next time.</summary>
+    Task UnmarkWatchedAsync(PodcastEpisode episode);
+
     /// <summary>The most recently updated unwatched episode with a saved position, or null when none qualifies.</summary>
     Task<PodcastEpisode?> LastInProgressAsync();
 

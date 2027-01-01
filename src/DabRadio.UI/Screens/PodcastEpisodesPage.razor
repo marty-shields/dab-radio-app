@@ -17,7 +17,8 @@
                      DownloadingId="@Downloader.ActiveId" Percent="@Downloader.Percent" QueuedIds="@Downloader.QueuedIds"
                      Downloads="@downloads"
                      OnRetry="@LoadAsync" OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick"
-                     OnDownload="@Download" OnCancel="@Cancel" OnRemove="@Remove" />
+                     OnDownload="@Download" OnCancel="@Cancel" OnRemove="@Remove"
+                     OnMarkAllWatched="@MarkAllWatched" OnMarkWatched="@MarkWatched" OnUnmarkWatched="@UnmarkWatched" />
 
 @code {
     /// <summary>The show the route names; the framework binds it from the URL.</summary>
@@ -151,6 +152,71 @@
             await Downloader.UndoRemoveAsync(episodeId);
             await InvokeAsync(RefreshDownloadsAsync); // The snackbar runs the action on its caller's thread; the page renders on its own.
         });
+    }
+
+    /// <summary>The top bar's tick marks every episode of the show watched: episodes already watched are left
+    /// untouched, each newly watched episode's download goes — watched and downloaded never coexist — and the
+    /// snackbar reports the count, nothing when there was nothing to mark.</summary>
+    private async Task MarkAllWatched()
+    {
+        var marked = 0;
+        foreach (var episode in episodes)
+        {
+            if (progress.Any(p => p.Id == episode.Id && p.Watched))
+            {
+                continue;
+            }
+
+            await Progress.MarkWatchedAsync(episode);
+            await DeleteDownloadIfPresentAsync(episode);
+            marked++;
+        }
+
+        await RefreshRowsAsync();
+        if (marked > 0)
+        {
+            Snackbar.Show($"Marked {marked} episodes watched");
+        }
+    }
+
+    /// <summary>A row's Mark watched chip: the episode joins the watched rows and its download, watched and
+    /// downloaded never coexist, goes; the row's own ✓ is the feedback, no snackbar.</summary>
+    private async Task MarkWatched(PodcastEpisode episode)
+    {
+        await Progress.MarkWatchedAsync(episode);
+        await DeleteDownloadIfPresentAsync(episode);
+        await RefreshRowsAsync();
+    }
+
+    /// <summary>A row's Unwatch chip: the progress row goes entirely, so the row shows its date again and the
+    /// episode plays from 0 next time.</summary>
+    private async Task UnmarkWatched(PodcastEpisode episode)
+    {
+        await Progress.UnmarkWatchedAsync(episode);
+        await RefreshRowsAsync();
+    }
+
+    /// <summary>Deletes the episode's download when its record exists; marking watched frees the file at once.</summary>
+    private async Task DeleteDownloadIfPresentAsync(PodcastEpisode episode)
+    {
+        if (downloads.Any(d => d.Id == episode.Id))
+        {
+            await Downloader.DeleteAsync(episode.Id);
+        }
+    }
+
+    /// <summary>Re-reads the progress rows and the download records and re-renders, so a mark or an unwatch
+    /// follows in the rows without a navigation.</summary>
+    private async Task RefreshRowsAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        progress = await Progress.AllAsync();
+        downloads = await DownloadStore.AllAsync();
+        StateHasChanged();
     }
 
     private void OnDownloaderStateChanged() => InvokeAsync(RerenderAsync);

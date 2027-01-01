@@ -323,6 +323,183 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task bulk_tick_marks_all_unwatched_episodes()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(Progress.MarkedWatched,
+            Is.EqualTo(new[] { "ep-118", "ep-117", "ep-116" }), "every episode of the show, newest first");
+    }
+
+    [Test]
+    public async Task bulk_tick_leaves_watched_episodes_untouched()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        Progress.Seed(SampleData.PodcastEpisodes[1], 0, 0, watched: true); // Ep 117 already watched.
+        DownloadStore.Seed(SampleData.PodcastEpisodes[1]); // Even a watched row's download is left alone.
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { "ep-118", "ep-116" }), "the watched row is not rewritten");
+            Assert.That(Downloader.Deleted, Is.Empty, "and its download stays");
+        });
+    }
+
+    [Test]
+    public async Task bulk_tick_deletes_newly_watched_downloads()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        DownloadStore.Seed(SampleData.PodcastEpisodes[0]); // Ep 118 downloaded, unwatched.
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(Downloader.Deleted, Is.EqualTo(new[] { "ep-118" }), "watched and downloaded never coexist");
+    }
+
+    [Test]
+    public async Task bulk_tick_marks_episodes_without_downloads()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Progress.MarkedWatched, Has.Count.EqualTo(3));
+            Assert.That(Downloader.Deleted, Is.Empty, "no download record, no delete call");
+        });
+    }
+
+    [Test]
+    public async Task bulk_tick_reports_count_in_snackbar()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        Progress.Seed(SampleData.PodcastEpisodes[0], 0, 0, watched: true); // One of the three already watched.
+        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(snackbar.Current!.Text, Is.EqualTo("Marked 2 episodes watched"), "the count is what the tick marked, not the list's size");
+    }
+
+    [Test]
+    public async Task bulk_tick_with_nothing_to_mark_shows_no_snackbar()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        foreach (var episode in SampleData.PodcastEpisodes)
+        {
+            Progress.Seed(episode, 0, 0, watched: true);
+        }
+
+        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snackbar.Current, Is.Null, "nothing marked, nothing to say");
+            Assert.That(Progress.MarkedWatched, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task bulk_tick_refreshes_the_list()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            foreach (var episode in SampleData.PodcastEpisodes)
+            {
+                Assert.That(cut.Find($"[data-testid=episode-{episode.Id}] .trailing"), Is.Not.Null, $"{episode.Id} wears its ✓");
+            }
+        });
+    }
+
+    [Test]
+    public async Task mark_watched_chip_marks_and_deletes_download()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        DownloadStore.Seed(SampleData.PodcastEpisodes[0]); // Ep 118 downloaded.
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        SwipeChips.Chip(cut, "episode-ep-118", "Mark watched").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { "ep-118" }));
+            Assert.That(Downloader.Deleted, Is.EqualTo(new[] { "ep-118" }), "watching frees the file at once");
+            Assert.That(cut.Find("[data-testid=episode-ep-118] .trailing"), Is.Not.Null, "the row wears its ✓");
+        });
+    }
+
+    [Test]
+    public async Task mark_watched_chip_without_download_just_marks()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        SwipeChips.Chip(cut, "episode-ep-116", "Mark watched").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { "ep-116" }));
+            Assert.That(Downloader.Deleted, Is.Empty, "no download, no delete call");
+        });
+    }
+
+    [Test]
+    public async Task unmark_chip_clears_the_row()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var episode = SampleData.PodcastEpisodes[1]; // Ep 117.
+        Progress.Seed(episode, 0, 0, watched: true);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        SwipeChips.Chip(cut, "episode-ep-117", "Unwatch").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Progress.Unmarked, Is.EqualTo(new[] { episode.Id }));
+            Assert.That(cut.FindAll("[data-testid=episode-ep-117] .trailing"), Is.Empty, "the ✓ goes");
+            Assert.That(cut.Find("[data-testid=episode-ep-117]").TextContent, Does.Contain("Jan"), "the date returns");
+        });
+    }
+
+    [Test]
     public void Back_ReturnsToThePodcastsTab()
     {
         var nav = Context.Services.GetRequiredService<NavigationManager>();

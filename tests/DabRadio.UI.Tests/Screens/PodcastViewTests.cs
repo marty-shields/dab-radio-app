@@ -2,6 +2,7 @@ using DabRadio.Core.Domain;
 using DabRadio.Core.Services;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Shields.UI.Components.Feedback;
 
@@ -21,12 +22,11 @@ public class PodcastViewTests : ComponentTestBase
         {
             Assert.That(cut.Find("[data-testid=podcast-idle-message]").TextContent, Is.EqualTo("No episode selected"));
             Assert.That(cut.Find("[data-testid=podcast-idle-hint]").TextContent, Does.Contain("Search"));
-            Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, "no episode, no check");
         });
     }
 
     [Test]
-    public void Playing_ShowsTheCardWithTitleShowDateAndDuration()
+    public void Playing_ShowsTheCardWithTitleShowAndDate()
     {
         var cut = Context.Render<PodcastView>(p => p
             .Add(x => x.Episode, Episode)
@@ -35,7 +35,7 @@ public class PodcastViewTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("[data-testid=episode-name]").TextContent, Is.EqualTo(Episode.Title));
-            Assert.That(cut.Find("[data-testid=episode-details]").TextContent, Is.EqualTo("The Daily Build · 28 Jan 2026 · 48 min"));
+            Assert.That(cut.Find("[data-testid=episode-details]").TextContent, Is.EqualTo("The Daily Build · 28 Jan 2026"));
             Assert.That(cut.FindAll("[data-testid=stop]"), Has.Count.EqualTo(1), "Playing shows Pause.");
         });
     }
@@ -107,38 +107,116 @@ public class PodcastViewTests : ComponentTestBase
     }
 
     [Test]
-    public async Task Check_shown_beside_star()
+    public void card_has_no_mark_watched_button()
     {
-        var marked = 0;
-        var cut = Context.Render<PodcastView>(p => p
-            .Add(x => x.Episode, Episode)
-            .Add(x => x.OnMarkWatched, () => marked++));
-
-        Assert.Multiple(() =>
+        SeekModule();
+        foreach (var state in new[] { PlayerState.Playing, PlayerState.Stopped, PlayerState.Buffering, PlayerState.Failed })
         {
-            Assert.That(cut.Find(".favourite-row [data-testid=mark-watched]").GetAttribute("aria-label"), Is.EqualTo("Mark watched"));
-            Assert.That(cut.FindAll(".favourite-row [data-testid=mark-watched], .favourite-row [data-testid=favourite]")
-                .Select(button => button.GetAttribute("data-testid")),
-                Is.EqualTo(new[] { "mark-watched", "favourite" }), "the check sits left of the star, which keeps the corner");
-        });
+            var cut = Context.Render<PodcastView>(p => p
+                .Add(x => x.Episode, Episode)
+                .Add(x => x.State, state)
+                .Add(x => x.Position, TimeSpan.FromMinutes(12))
+                .Add(x => x.Duration, TimeSpan.FromMinutes(48)));
 
-        cut.Find("[data-testid=mark-watched]").Click();
-
-        Assert.That(marked, Is.EqualTo(1));
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, $"watched management lives on the episode list, not the card, while {state}");
+                Assert.That(cut.Find("[data-testid=favourite]"), Is.Not.Null, $"the star stays the card's only corner button while {state}");
+            });
+        }
     }
 
     [Test]
-    public void Check_hidden_when_watched()
+    public void progress_bar_shows_elapsed_and_total()
     {
+        SeekModule();
         var cut = Context.Render<PodcastView>(p => p
             .Add(x => x.Episode, Episode)
-            .Add(x => x.IsWatched, true));
+            .Add(x => x.State, PlayerState.Playing)
+            .Add(x => x.Position, TimeSpan.FromMinutes(12))
+            .Add(x => x.Duration, TimeSpan.FromMinutes(48))); // 48:00
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty);
-            Assert.That(cut.Find("[data-testid=favourite]"), Is.Not.Null, "the star stays");
+            Assert.That(cut.Find("[data-testid=episode-progress]"), Is.Not.Null);
+            Assert.That(cut.Find("[data-testid=episode-progress-elapsed]").TextContent, Is.EqualTo("12:00"));
+            Assert.That(cut.Find("[data-testid=episode-progress-total]").TextContent, Is.EqualTo("48:00"));
+            Assert.That(cut.Find("[data-testid=episode-progress-track]").GetAttribute("aria-label"), Is.EqualTo("Episode position"));
         });
+    }
+
+    [Test]
+    public void progress_bar_hidden_without_duration()
+    {
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.State, PlayerState.Playing)
+            .Add(x => x.Position, TimeSpan.FromMinutes(12)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid=episode-progress]"), Is.Empty, "an unknown duration hides the bar");
+            Assert.That(cut.FindAll("[data-testid=episode-progress-elapsed], [data-testid=episode-progress-total]"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void progress_bar_hidden_while_buffering_or_failed()
+    {
+        SeekModule();
+        var buffering = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.State, PlayerState.Buffering)
+            .Add(x => x.Position, TimeSpan.FromMinutes(12))
+            .Add(x => x.Duration, TimeSpan.FromMinutes(48)));
+        var failed = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.State, PlayerState.Failed)
+            .Add(x => x.ErrorReason, "Connection failure")
+            .Add(x => x.Position, TimeSpan.FromMinutes(12))
+            .Add(x => x.Duration, TimeSpan.FromMinutes(48)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(buffering.FindAll("[data-testid=episode-progress]"), Is.Empty, "buffering replaces the transport");
+            Assert.That(failed.FindAll("[data-testid=episode-progress]"), Is.Empty, "failed replaces the transport");
+        });
+    }
+
+    [Test]
+    public void progress_bar_shows_while_paused()
+    {
+        SeekModule();
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.State, PlayerState.Stopped)
+            .Add(x => x.Position, TimeSpan.FromMinutes(12))
+            .Add(x => x.Duration, TimeSpan.FromMinutes(48)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-progress]"), Is.Not.Null, "a paused episode keeps its frozen bar");
+            Assert.That(cut.Find("[data-testid=episode-progress-elapsed]").TextContent, Is.EqualTo("12:00"));
+        });
+    }
+
+    [Test]
+    public void seek_raises_on_seek_with_position()
+    {
+        var seeked = new List<TimeSpan>();
+        SeekModule(withBox: true);
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.State, PlayerState.Playing)
+            .Add(x => x.Position, TimeSpan.Zero)
+            .Add(x => x.Duration, TimeSpan.FromMinutes(48))
+            .Add(x => x.OnSeek, position => seeked.Add(position)));
+
+        // The track spans 200px at x=0: a tap at x=50 is the quarter of a 48-minute episode.
+        cut.Find("[data-testid=episode-progress-track]").TriggerEvent("onpointerdown", new PointerEventArgs { ClientX = 50, PointerId = 1 });
+        cut.Find("[data-testid=episode-progress-track]").TriggerEvent("onpointerup", new PointerEventArgs { ClientX = 50, PointerId = 1 });
+
+        Assert.That(seeked, Is.EqualTo(new[] { TimeSpan.FromMinutes(12) }));
     }
 
     [Test]

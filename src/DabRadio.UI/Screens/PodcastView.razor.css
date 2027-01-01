@@ -45,6 +45,13 @@
     margin-top: var(--space-2);
 }
 
+/* The wireframe's progress bar spans the card under the transport button; the kit's SeekBar sizes to its
+   content, so the wrapper gives it the card's width. */
+.progress {
+    width: 100%;
+    margin-top: var(--space-2);
+}
+
 /* The wireframe puts --space-6 above the favourites block, below the card. */
 .section {
     margin-top: var(--space-6);

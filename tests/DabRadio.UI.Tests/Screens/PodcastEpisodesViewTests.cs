@@ -236,27 +236,78 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
-    public void Fresh_and_downloaded_rows_offer_download_or_remove_chips()
+    public void fresh_row_offers_download_and_mark_watched()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes));
+
+        var chips = SwipeChips.Chips(cut, "episode-ep-118");
+        Assert.Multiple(() =>
+        {
+            Assert.That(chips.Select(chip => chip.QuerySelector(".label")!.TextContent),
+                Is.EqualTo(new[] { "Download", "Mark watched" }), "a fresh row swipes to download or to mark watched");
+            Assert.That(chips[0].QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("primary"), "the primary chip invites the download");
+            Assert.That(chips[1].QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("primary"), "marking watched invites too");
+        });
+    }
+
+    [Test]
+    public void in_progress_row_offers_download_and_mark_watched()
+    {
+        var progress = new[] { new EpisodeProgressRecord { Id = "ep-118", PositionSeconds = 2160, DurationSeconds = 2880 } };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SwipeChips.Chips(cut, "episode-ep-118").Select(chip => chip.QuerySelector(".label")!.TextContent),
+                Is.EqualTo(new[] { "Download", "Mark watched" }), "an in-progress row keeps the fresh row's chips");
+            Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Contain("12 min left"), "and its place aside");
+        });
+    }
+
+    [Test]
+    public void downloaded_row_offers_remove_and_mark_watched()
     {
         var cut = Context.Render<PodcastEpisodesView>(p => p
             .Add(x => x.Show, Show)
             .Add(x => x.Episodes, SampleData.PodcastEpisodes)
             .Add(x => x.Downloads, [DownloadRecord("ep-117")]));
 
+        var chips = SwipeChips.Chips(cut, "episode-ep-117");
         Assert.Multiple(() =>
         {
-            var fresh = SwipeChips.Chip(cut, "episode-ep-118");
-            Assert.That(fresh.QuerySelector(".label")!.TextContent, Is.EqualTo("Download"));
-            Assert.That(fresh.QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("primary"), "the primary chip invites the download");
-
-            var downloaded = SwipeChips.Chip(cut, "episode-ep-117");
-            Assert.That(downloaded.QuerySelector(".label")!.TextContent, Is.EqualTo("Remove"));
-            Assert.That(downloaded.QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("danger"), "removing a download is destructive");
+            Assert.That(chips.Select(chip => chip.QuerySelector(".label")!.TextContent),
+                Is.EqualTo(new[] { "Remove", "Mark watched" }));
+            Assert.That(chips[0].QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("danger"), "removing a download is destructive");
+            Assert.That(cut.Find("[data-testid=episode-ep-117] .trailing"), Is.Not.Null, "the ⬇ mark stays");
         });
     }
 
     [Test]
-    public void Downloading_and_queued_rows_offer_a_cancel_chip()
+    public void watched_row_offers_download_and_unmark()
+    {
+        var progress = new[] { new EpisodeProgressRecord { Id = "ep-117", Watched = true } };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress));
+
+        var chips = SwipeChips.Chips(cut, "episode-ep-117");
+        Assert.Multiple(() =>
+        {
+            Assert.That(chips.Select(chip => chip.QuerySelector(".label")!.TextContent),
+                Is.EqualTo(new[] { "Download", "Unwatch" }), "a watched row swipes back to download and to unwatch");
+            Assert.That(chips[1].QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("secondary"), "unwatching is not destructive");
+            Assert.That(cut.Find("[data-testid=episode-ep-117]").TextContent, Does.Not.Contain("min left"), "watched and in-progress never share a row");
+        });
+    }
+
+    [Test]
+    public void downloading_and_queued_rows_offer_cancel_only()
     {
         var cut = Context.Render<PodcastEpisodesView>(p => p
             .Add(x => x.Show, Show)
@@ -269,10 +320,78 @@ public class PodcastEpisodesViewTests : ComponentTestBase
         {
             foreach (var testId in new[] { "episode-ep-118", "episode-ep-117" })
             {
-                var chip = SwipeChips.Chip(cut, testId);
-                Assert.That(chip.QuerySelector(".label")!.TextContent, Is.EqualTo("Cancel"));
-                Assert.That(chip.QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("secondary"), "cancelling is not destructive");
+                var chips = SwipeChips.Chips(cut, testId);
+                Assert.That(chips.Select(chip => chip.QuerySelector(".label")!.TextContent),
+                    Is.EqualTo(new[] { "Cancel" }), "a download in flight or waiting swipes to Cancel alone");
+                Assert.That(chips[0].QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("secondary"), "cancelling is not destructive");
             }
+        });
+    }
+
+    [Test]
+    public void mark_watched_chip_raises_with_episode()
+    {
+        PodcastEpisode? marked = null;
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.OnMarkWatched, e => marked = e));
+
+        SwipeChips.Chip(cut, "episode-ep-118", "Mark watched").Click();
+
+        Assert.That(marked, Is.EqualTo(SampleData.PodcastEpisodes[0]));
+    }
+
+    [Test]
+    public void unmark_chip_raises_with_episode()
+    {
+        PodcastEpisode? unmarked = null;
+        var progress = new[] { new EpisodeProgressRecord { Id = "ep-117", Watched = true } };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress)
+            .Add(x => x.OnUnmarkWatched, e => unmarked = e));
+
+        SwipeChips.Chip(cut, "episode-ep-117", "Unwatch").Click();
+
+        Assert.That(unmarked, Is.EqualTo(SampleData.PodcastEpisodes[1]));
+    }
+
+    [Test]
+    public void tick_shown_when_episodes_listed()
+    {
+        var marked = 0;
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.OnMarkAllWatched, () => marked++));
+
+        Assert.That(cut.Find("[data-testid=mark-all-watched]").GetAttribute("aria-label"), Is.EqualTo("Mark all watched"));
+
+        cut.Find("[data-testid=mark-all-watched]").Click();
+
+        Assert.That(marked, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void tick_hidden_while_loading_failed_or_empty()
+    {
+        var loading = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Loading, true));
+        var failed = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Failed, true));
+        var empty = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, []));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loading.FindAll("[data-testid=mark-all-watched]"), Is.Empty, "no list, no tick");
+            Assert.That(failed.FindAll("[data-testid=mark-all-watched]"), Is.Empty);
+            Assert.That(empty.FindAll("[data-testid=mark-all-watched]"), Is.Empty);
         });
     }
 

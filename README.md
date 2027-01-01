@@ -43,7 +43,7 @@ It's built for one person and one phone: no accounts, no sign-up.
 
 ### Podcasts
 
-- A second tab: the Podcasts screen shows the episode you're playing, with the show, its date and its duration.
+- A second tab: the Podcasts screen shows the episode you're playing, with the show and its date, and a progress bar you can drag to seek.
 - Search podcasts on iTunes, save the shows you like as favourites, and pick an episode from the show's feed.
 - Episodes play on the same player as the radio: starting one stops the radio, and vice versa.
 - Your place in each episode is kept on the phone: tap a half-listened episode and it resumes where you left off; finished episodes read as watched, and you can mark one watched yourself.

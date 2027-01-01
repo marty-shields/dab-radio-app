@@ -1,9 +1,12 @@
+using System.Reflection;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Services;
 using DabRadio.UI.Logging;
+using DabRadio.UI.Playback;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
@@ -131,25 +134,83 @@ public class PodcastPageTests : ComponentTestBase
     }
 
     [Test]
-    public async Task Mark_watch_deletes_progress_and_hides_check()
+    public async Task Seeking_the_bar_moves_the_player()
     {
         Player.Show(Episode);
-        Progress.Seed(Episode, 600, 2880);
+        Player.Duration = TimeSpan.FromMinutes(48);
+        SeekModule(withBox: true);
         var cut = Context.Render<PodcastPage>();
         await WaitForRendererAsync();
 
-        await cut.Find("[data-testid=mark-watched]").ClickAsync();
+        // The track spans 200px at x=0: a release at x=150 is three quarters of the 48-minute episode.
+        cut.Find("[data-testid=episode-progress-track]").TriggerEvent("onpointerdown", new PointerEventArgs { ClientX = 150, PointerId = 1 });
+        cut.Find("[data-testid=episode-progress-track]").TriggerEvent("onpointerup", new PointerEventArgs { ClientX = 150, PointerId = 1 });
+        await WaitForRendererAsync();
+
+        Assert.That(Player.Position, Is.EqualTo(TimeSpan.FromMinutes(36)), "the seek reaches the player, which moves playback");
+    }
+
+    [Test]
+    public async Task Position_change_updates_the_bar()
+    {
+        Player.Show(Episode);
+        Player.Duration = TimeSpan.FromMinutes(48);
+        Player.Position = TimeSpan.FromMinutes(10);
+        SeekModule();
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+        Assert.That(cut.Find("[data-testid=episode-progress-elapsed]").TextContent, Is.EqualTo("10:00"));
+
+        Player.Position = TimeSpan.FromMinutes(20); // The position cache's tick, as the player raises it.
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=episode-progress-elapsed]").TextContent, Is.EqualTo("20:00"), "the bar follows the player without a navigation");
+    }
+
+    [Test]
+    public async Task Position_change_without_an_episode_does_not_break()
+    {
+        SeekModule();
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+        var renders = cut.RenderCount;
+
+        Assert.DoesNotThrow(() => Player.Position = TimeSpan.FromMinutes(5));
         await WaitForRendererAsync();
 
         Assert.Multiple(() =>
         {
-            Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { Episode.Id }));
-            Assert.That(Progress.Rows.Single().PositionSeconds, Is.EqualTo(0), "marking watched drops any saved place");
-            Assert.That(Downloader.Deleted, Is.EqualTo(new[] { Episode.Id }), "watching frees the episode's download at once");
-            Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, "the check disappears where it stood, no navigation");
-            Assert.That(cut.Find("[data-testid=now-playing]"), Is.Not.Null);
+            Assert.That(cut.FindAll("[data-testid=episode-progress]"), Is.Empty, "no episode, no bar");
+            Assert.That(cut.RenderCount, Is.EqualTo(renders), "the guard skips the re-render, so a stale tick cannot spin the UI");
         });
     }
+
+    [Test]
+    public async Task Dispose_unsubscribes_position_changed()
+    {
+        Player.Show(Episode);
+        Player.Duration = TimeSpan.FromMinutes(48);
+        SeekModule();
+        Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+        Assert.That(PositionChangedHandlers(), Has.Length.EqualTo(1), "the page is on the player's event list while alive");
+
+        await Context.DisposeComponentsAsync();
+        await WaitForRendererAsync();
+
+        Assert.DoesNotThrow(() => Player.Position = TimeSpan.FromMinutes(5), "a disposed page is off the player's event list");
+
+        // A render Blazor asks a disposed component for is a no-op, so the subscription itself is the only
+        // observable of the leak: after dispose the page's handler must be off the player's event list.
+        Assert.That(PositionChangedHandlers(), Is.Empty, "Dispose took the page's handler off the player's event list");
+    }
+
+    private Delegate[] PositionChangedHandlers() =>
+        (Action?)typeof(FakeStationPlayer)
+            .GetField("PositionChanged", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(Player) is { } handlers
+                ? handlers.GetInvocationList()
+                : [];
 
     [Test]
     public void Idle_ShowsTheEmptyState()

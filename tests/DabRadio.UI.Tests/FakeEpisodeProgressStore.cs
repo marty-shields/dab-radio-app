@@ -5,7 +5,8 @@ using DabRadio.Core.Services;
 namespace DabRadio.UI.Tests;
 
 /// <summary>A progress store the test controls: rows a test seeds, reads served from them, and writes recorded.
-/// <see cref="MarkWatchedAsync"/> mirrors the real store — the row turns watched and keeps no position.</summary>
+/// <see cref="MarkWatchedAsync"/> and <see cref="UnmarkWatchedAsync"/> mirror the real store — the row turns
+/// watched and keeps no position, or goes entirely.</summary>
 public sealed class FakeEpisodeProgressStore : IEpisodeProgressStore
 {
     /// <summary>The rows the reads serve; a test seeds one per episode it cares about.</summary>
@@ -16,6 +17,9 @@ public sealed class FakeEpisodeProgressStore : IEpisodeProgressStore
 
     /// <summary>The ids marked watched, in order.</summary>
     public List<string> MarkedWatched { get; } = [];
+
+    /// <summary>The ids unmarked, in order.</summary>
+    public List<string> Unmarked { get; } = [];
 
     /// <summary>Adds a row for an episode, as if playback had reached <paramref name="positionSeconds"/> of a
     /// <paramref name="durationSeconds"/> episode; the test can then reorder or rewatch it.</summary>
@@ -59,6 +63,13 @@ public sealed class FakeEpisodeProgressStore : IEpisodeProgressStore
             row.PositionSeconds = 0;
         }
 
+        return Task.CompletedTask;
+    }
+
+    public Task UnmarkWatchedAsync(PodcastEpisode episode)
+    {
+        Unmarked.Add(episode.Id);
+        Rows.RemoveAll(r => r.Id == episode.Id);
         return Task.CompletedTask;
     }
 
