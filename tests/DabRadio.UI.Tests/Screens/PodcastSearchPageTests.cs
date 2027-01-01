@@ -68,6 +68,30 @@ public class PodcastSearchPageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task SearchKey_SlowAnswer_hides_the_spinner_and_shows_the_results()
+    {
+        PodcastSearch.Delay = TimeSpan.FromMilliseconds(100);
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("software");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=podcasts-loading]"), Is.Not.Null, "The spinner shows while the search is in flight.");
+
+        var spinnerGone = false;
+        for (var attempt = 0; attempt < 40 && !spinnerGone; attempt++)
+        {
+            await Task.Delay(50);
+            await WaitForRendererAsync();
+            spinnerGone = cut.FindAll("[data-testid=podcasts-loading]").Count == 0;
+        }
+
+        Assert.That(spinnerGone, Is.True, "The spinner goes when the answer lands, without another keystroke to redraw.");
+        Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Has.Count.EqualTo(3));
+    }
+
+    [Test]
     public async Task Search_emptied_reruns_the_query_on_the_typed_term_alone()
     {
         var cut = Context.Render<PodcastSearchPage>();
