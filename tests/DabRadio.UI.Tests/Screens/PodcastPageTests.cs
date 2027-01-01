@@ -1,6 +1,8 @@
+using System.Reflection;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Services;
 using DabRadio.UI.Logging;
+using DabRadio.UI.Playback;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
 using Microsoft.AspNetCore.Components;
@@ -171,25 +173,44 @@ public class PodcastPageTests : ComponentTestBase
         SeekModule();
         var cut = Context.Render<PodcastPage>();
         await WaitForRendererAsync();
+        var renders = cut.RenderCount;
 
         Assert.DoesNotThrow(() => Player.Position = TimeSpan.FromMinutes(5));
         await WaitForRendererAsync();
 
-        Assert.That(cut.FindAll("[data-testid=episode-progress]"), Is.Empty, "no episode, no bar, and a stale tick changes nothing");
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid=episode-progress]"), Is.Empty, "no episode, no bar");
+            Assert.That(cut.RenderCount, Is.EqualTo(renders), "the guard skips the re-render, so a stale tick cannot spin the UI");
+        });
     }
 
     [Test]
-    public void Dispose_unsubscribes_position_changed()
+    public async Task Dispose_unsubscribes_position_changed()
     {
         Player.Show(Episode);
         Player.Duration = TimeSpan.FromMinutes(48);
         SeekModule();
-        var cut = Context.Render<PodcastPage>();
+        Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+        Assert.That(PositionChangedHandlers(), Has.Length.EqualTo(1), "the page is on the player's event list while alive");
 
-        cut.Dispose();
+        await Context.DisposeComponentsAsync();
+        await WaitForRendererAsync();
 
         Assert.DoesNotThrow(() => Player.Position = TimeSpan.FromMinutes(5), "a disposed page is off the player's event list");
+
+        // A render Blazor asks a disposed component for is a no-op, so the subscription itself is the only
+        // observable of the leak: after dispose the page's handler must be off the player's event list.
+        Assert.That(PositionChangedHandlers(), Is.Empty, "Dispose took the page's handler off the player's event list");
     }
+
+    private Delegate[] PositionChangedHandlers() =>
+        (Action?)typeof(FakeStationPlayer)
+            .GetField("PositionChanged", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(Player) is { } handlers
+                ? handlers.GetInvocationList()
+                : [];
 
     [Test]
     public void Idle_ShowsTheEmptyState()

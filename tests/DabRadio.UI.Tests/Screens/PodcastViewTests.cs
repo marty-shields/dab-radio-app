@@ -110,17 +110,20 @@ public class PodcastViewTests : ComponentTestBase
     public void card_has_no_mark_watched_button()
     {
         SeekModule();
-        var cut = Context.Render<PodcastView>(p => p
-            .Add(x => x.Episode, Episode)
-            .Add(x => x.State, PlayerState.Playing)
-            .Add(x => x.Position, TimeSpan.FromMinutes(12))
-            .Add(x => x.Duration, TimeSpan.FromMinutes(48)));
-
-        Assert.Multiple(() =>
+        foreach (var state in new[] { PlayerState.Playing, PlayerState.Stopped, PlayerState.Buffering, PlayerState.Failed })
         {
-            Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, "watched management lives on the episode list, not the card");
-            Assert.That(cut.Find("[data-testid=favourite]"), Is.Not.Null, "the star stays the card's only corner button");
-        });
+            var cut = Context.Render<PodcastView>(p => p
+                .Add(x => x.Episode, Episode)
+                .Add(x => x.State, state)
+                .Add(x => x.Position, TimeSpan.FromMinutes(12))
+                .Add(x => x.Duration, TimeSpan.FromMinutes(48)));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, $"watched management lives on the episode list, not the card, while {state}");
+                Assert.That(cut.Find("[data-testid=favourite]"), Is.Not.Null, $"the star stays the card's only corner button while {state}");
+            });
+        }
     }
 
     [Test]

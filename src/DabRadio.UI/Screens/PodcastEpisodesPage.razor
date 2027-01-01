@@ -154,9 +154,9 @@
         });
     }
 
-    /// <summary>The top bar's tick marks every episode of the show watched: watched rows are left untouched, no
-    /// row is rewritten and no download deleted, and the snackbar reports the count — nothing when there was
-    /// nothing to mark.</summary>
+    /// <summary>The top bar's tick marks every episode of the show watched: episodes already watched are left
+    /// untouched, each newly watched episode's download goes — watched and downloaded never coexist — and the
+    /// snackbar reports the count, nothing when there was nothing to mark.</summary>
     private async Task MarkAllWatched()
     {
         var marked = 0;
