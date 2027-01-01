@@ -72,6 +72,7 @@
         }
 
         loading = false;
+        StateHasChanged(); // The search key starts this fire-and-forget, so the answer landing is no event the renderer sees.
     }
 
     private void Pick(PodcastShow show) => Nav.NavigateTo($"/podcasts/episodes/{show.Id}");

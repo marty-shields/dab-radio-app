@@ -13,6 +13,9 @@ public sealed class FakePodcastSearchClient : IPodcastSearchClient
     /// <summary>True when the next search fails.</summary>
     public bool Fails { get; set; }
 
+    /// <summary>When set, each search waits this long before answering, so a test can watch the in-flight state and the answer landing after it.</summary>
+    public TimeSpan? Delay { get; set; }
+
     /// <summary>The show the next lookup returns; the sample show with the id, or null when no sample show has it.</summary>
     public PodcastShow? Show { get; set; }
 
@@ -26,11 +29,16 @@ public sealed class FakePodcastSearchClient : IPodcastSearchClient
 
     public int Lookups { get; private set; }
 
-    public Task<ReadResult<IReadOnlyList<PodcastShow>>> SearchAsync(string term, CancellationToken cancellationToken = default)
+    public async Task<ReadResult<IReadOnlyList<PodcastShow>>> SearchAsync(string term, CancellationToken cancellationToken = default)
     {
         Searches++;
         LastTerm = term;
-        return Task.FromResult(Fails ? new ReadFailed() : new ReadResult<IReadOnlyList<PodcastShow>>(Results));
+        if (Delay is { } delay)
+        {
+            await Task.Delay(delay, cancellationToken);
+        }
+
+        return Fails ? new ReadFailed() : new ReadResult<IReadOnlyList<PodcastShow>>(Results);
     }
 
     public Task<ReadResult<PodcastShow>> GetShowAsync(string showId, CancellationToken cancellationToken = default)
