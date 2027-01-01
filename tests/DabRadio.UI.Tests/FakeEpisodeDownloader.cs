@@ -6,8 +6,9 @@ namespace DabRadio.UI.Tests;
 
 /// <summary>A downloader the test controls: calls recorded, the download result a test sets, and the state the
 /// row's Downloading/Queued look reads. <see cref="RaiseStateChanged"/> and <see cref="RaiseEvicted"/> drive the
-/// page the way the real downloader does. <see cref="RemoveAsync"/> and <see cref="UndoRemoveAsync"/> mirror the
-/// real downloader's store writes when <see cref="Store"/> is set, so a row's ⬇ follows a remove and an undo.</summary>
+/// page the way the real downloader does. <see cref="DownloadAsync"/>, <see cref="RemoveAsync"/> and
+/// <see cref="UndoRemoveAsync"/> mirror the real downloader's store writes when <see cref="Store"/> is set, so a
+/// row's ⬇ follows a completion, a remove and an undo.</summary>
 public sealed class FakeEpisodeDownloader : IEpisodeDownloader
 {
     private readonly Dictionary<string, EpisodeDownloadRecord> removedRecords = [];
@@ -55,10 +56,22 @@ public sealed class FakeEpisodeDownloader : IEpisodeDownloader
     /// <summary>Raises <see cref="Evicted"/> for a record, as the cap's eviction does.</summary>
     public void RaiseEvicted(EpisodeDownloadRecord record) => Evicted?.Invoke(record);
 
-    public Task<ReadResult<EpisodeDownloadResult>> DownloadAsync(PodcastEpisode episode)
+    public async Task<ReadResult<EpisodeDownloadResult>> DownloadAsync(PodcastEpisode episode)
     {
         Downloaded.Add(episode);
-        return Task.FromResult(DownloadResult);
+        if (DownloadResult is EpisodeDownloadResult.Completed && Store is { } store)
+        {
+            await store.SaveAsync(new EpisodeDownloadRecord
+            {
+                Id = episode.Id,
+                Title = episode.Title,
+                FilePath = $"/downloads/{episode.Id}.mp3",
+                SizeBytes = 1024,
+                CompletedUtc = DateTimeOffset.UtcNow,
+            });
+        }
+
+        return DownloadResult;
     }
 
     public Task CancelAsync(string episodeId)

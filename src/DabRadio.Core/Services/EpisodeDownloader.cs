@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using DabRadio.Core.Data;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Logging;
@@ -22,6 +24,9 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
 
     /// <summary>The read buffer for the download stream.</summary>
     private const int BufferSize = 81_920;
+
+    /// <summary>The file system's file-name limit in bytes; a longer name becomes the id's hash.</summary>
+    private const int MaxNameBytes = 255;
 
     private readonly string downloadsDirectory;
     private readonly IEpisodeDownloadStore store;
@@ -54,6 +59,9 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
         this.logger = logger;
         this.removeGrace = removeGrace;
         http = new HttpClient(handler);
+        // The 100 s default would time an episode's whole body, not just its headers, so a long one would fail
+        // mid-stream; progress rides callbacks and a stalled download stays user-cancellable, so none applies.
+        http.Timeout = Timeout.InfiniteTimeSpan;
     }
 
     /// <inheritdoc />
@@ -107,8 +115,16 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
         }
 
         Task<ReadResult<EpisodeDownloadResult>> download;
+        CancellationTokenSource? supersededRemoval = null;
         lock (sync)
         {
+            // A re-download inside the Undo window takes the file back, so the deferred delete that would unlink it
+            // stops here rather than deleting the file this download is writing.
+            if (pendingRemovals.Remove(episode.Id, out var superseded))
+            {
+                supersededRemoval = superseded.Cancellation;
+            }
+
             if (waiting.TryGetValue(episode.Id, out var existing))
             {
                 download = existing.Task;
@@ -123,6 +139,7 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
             }
         }
 
+        supersededRemoval?.Cancel();
         return await download;
     }
 
@@ -199,9 +216,15 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
     public async Task DeleteAsync(string episodeId)
     {
         await CancelAsync(episodeId);
+        Task<ReadResult<EpisodeDownloadResult>>? inFlight = null;
         CancellationTokenSource? removal = null;
         lock (sync)
         {
+            if (waiting.TryGetValue(episodeId, out var completion))
+            {
+                inFlight = completion.Task;
+            }
+
             if (pendingRemovals.TryGetValue(episodeId, out var pending))
             {
                 removal = pending.Cancellation;
@@ -210,6 +233,13 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
         }
 
         removal?.Cancel();
+        if (inFlight is not null)
+        {
+            // The download can sit between its last read and its record's save; waiting for it — bounded by the
+            // cancellation above — keeps that save from landing after the record goes and recreating it.
+            await inFlight;
+        }
+
         var record = await store.GetAsync(episodeId);
         await store.RemoveAsync(episodeId);
         if (record is not null)
@@ -452,7 +482,12 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
 
         lock (sync)
         {
-            pendingRemovals.Remove(episodeId);
+            // An undo or a re-download cleared the entry: the file is restored or being written again, not this
+            // remove's to delete.
+            if (!pendingRemovals.Remove(episodeId))
+            {
+                return;
+            }
         }
 
         TryDeleteFile(path);
@@ -471,8 +506,16 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
 
     private string FilePathFor(PodcastEpisode episode)
     {
+        var extension = ExtensionFor(episode);
         var name = string.Concat(episode.Id.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        return Path.Combine(downloadsDirectory, name + ExtensionFor(episode));
+        if (Encoding.UTF8.GetByteCount(name + extension) > MaxNameBytes)
+        {
+            // An id without a guid is the enclosure url, and signed urls routinely outgrow the file system's
+            // limit; the hash of the id keeps one stable name that always fits.
+            name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(episode.Id))).ToLowerInvariant();
+        }
+
+        return Path.Combine(downloadsDirectory, name + extension);
     }
 
     private static string ExtensionFor(PodcastEpisode episode)

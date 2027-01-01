@@ -18,6 +18,10 @@ public sealed class FakeEpisodeDownloadStore : IEpisodeDownloadStore
     /// <summary>The ids removed, in order.</summary>
     public List<string> Removed { get; } = [];
 
+    /// <summary>How many times <see cref="AllAsync"/> served a read; a page that re-reads on every downloader
+    /// tick instead of only where a record changes shows up here.</summary>
+    public int AllReads { get; private set; }
+
     /// <summary>Adds a row for an episode, as if its download had completed; the test can then remove it again.</summary>
     public EpisodeDownloadRecord Seed(PodcastEpisode episode, string filePath = "/downloads/episode.mp3", long sizeBytes = 1024)
     {
@@ -35,7 +39,11 @@ public sealed class FakeEpisodeDownloadStore : IEpisodeDownloadStore
 
     public Task<EpisodeDownloadRecord?> GetAsync(string id) => Task.FromResult(Rows.FirstOrDefault(r => r.Id == id));
 
-    public Task<IReadOnlyList<EpisodeDownloadRecord>> AllAsync() => Task.FromResult<IReadOnlyList<EpisodeDownloadRecord>>(Rows);
+    public Task<IReadOnlyList<EpisodeDownloadRecord>> AllAsync()
+    {
+        AllReads++;
+        return Task.FromResult<IReadOnlyList<EpisodeDownloadRecord>>(Rows.ToList()); // A copy, as SQLite's fresh read serves one.
+    }
 
     public Task SaveAsync(EpisodeDownloadRecord record)
     {

@@ -116,8 +116,8 @@
     }
 
     /// <summary>Downloads the episode: a too-large one is refused with a snackbar, a failure with "Download failed",
-    /// and a completed download needs no word — the row's ⬇ is the feedback. The downloader's state events re-read
-    /// the records, so the row's marks follow without a navigation.</summary>
+    /// and a completed one re-reads the records, so the row's ⬇ follows without a navigation — the downloader's state
+    /// events only re-render, the percent and the downloading row riding the parameters.</summary>
     private async Task Download(PodcastEpisode episode)
     {
         var result = await Downloader.DownloadAsync(episode);
@@ -130,6 +130,10 @@
         {
             Log.DownloadFailed(Logger, failure.Reason ?? "Unknown error");
             Snackbar.Show("Download failed");
+        }
+        else
+        {
+            await RefreshDownloadsAsync();
         }
     }
 
@@ -149,7 +153,20 @@
         });
     }
 
-    private void OnDownloaderStateChanged() => InvokeAsync(RefreshDownloadsAsync);
+    private void OnDownloaderStateChanged() => InvokeAsync(RerenderAsync);
+
+    /// <summary>Re-renders on a downloader state change — the percent, the downloading row and the queue ride the
+    /// parameters — without re-reading the records: they change only where something re-reads them, a completion in
+    /// <see cref="Download"/>, an eviction in <see cref="EvictedAsync"/>, a remove or an undo in their own handlers.</summary>
+    private async Task RerenderAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        StateHasChanged();
+    }
 
     private void OnDownloadEvicted(EpisodeDownloadRecord record) => InvokeAsync(() => EvictedAsync(record));
 
@@ -166,7 +183,7 @@
         StateHasChanged();
     }
 
-    /// <summary>Re-reads the download records and re-renders, so a row's ⬇ follows a remove, an undo or an eviction.</summary>
+    /// <summary>Re-reads the download records and re-renders, so a row's ⬇ follows a remove, an undo, a completion or an eviction.</summary>
     private async Task RefreshDownloadsAsync()
     {
         if (disposed)

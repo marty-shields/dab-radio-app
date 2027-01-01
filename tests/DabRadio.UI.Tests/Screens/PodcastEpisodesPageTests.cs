@@ -13,7 +13,9 @@ namespace DabRadio.UI.Tests.Screens;
 
 /// <summary>The episode list resolves the show — the saved record or an iTunes lookup — fetches its feed, and a tap plays the episode,
 /// resuming at its saved place or, past its end, marking it watched with a toast — and returns to the Podcasts tab. The rows'
-/// swipe chips download, cancel or remove the episode's download, with the too-large, failed, removed (Undo) and evicted snackbars.</summary>
+/// swipe chips download, cancel or remove the episode's download, with the too-large, failed, removed (Undo) and evicted
+/// snackbars; a downloader state tick re-renders the rows, while a completion, an eviction, a remove or an undo re-reads
+/// the records the ⬇ marks read.</summary>
 public class PodcastEpisodesPageTests : ComponentTestBase
 {
     private static readonly PodcastShow Show = SampleData.PodcastShows[0]; // The Daily Build.
@@ -264,6 +266,39 @@ public class PodcastEpisodesPageTests : ComponentTestBase
             Assert.That(snackbar.Current, Is.Null, "running the action dismisses the snackbar");
             Assert.That(cut.Find("[data-testid=episode-ep-117] .trailing"), Is.Not.Null, "Undo brings the ⬇ back");
         });
+    }
+
+    [Test]
+    public async Task Progress_tick_rerenders_without_re_reading_the_store()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+        var reads = DownloadStore.AllReads;
+
+        Downloader.ActiveId = SampleData.PodcastEpisodes[0].Id; // Ep 118.
+        Downloader.Percent = 42;
+        Downloader.RaiseStateChanged();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-ep-118] .detail").TextContent, Is.EqualTo("Downloading · 42%"), "the percent reaches the row through the re-render");
+            Assert.That(DownloadStore.AllReads, Is.EqualTo(reads), "a tick re-renders; it does not re-read the records");
+        });
+    }
+
+    [Test]
+    public async Task Completed_download_re_reads_the_store_so_the_mark_follows()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        SwipeChips.Chip(cut, "episode-ep-118").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(cut.Find("[data-testid=episode-ep-118] .trailing"), Is.Not.Null, "the completed download's record re-reads, so the ⬇ follows without a navigation");
     }
 
     [Test]

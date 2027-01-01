@@ -28,12 +28,14 @@ public sealed class SeedSteps(Native native, WebView web)
     internal const string ShowName = "E2E Test Podcast";
     internal const string FeedUrl = "http://127.0.0.1:8765/podcast-feed.xml";
 
-    /// <summary>The episodes Feeds/podcast-feed.xml lists, in feed order; that file fixes the ids and titles.</summary>
+    /// <summary>The episodes Feeds/podcast-feed.xml lists, in feed order; that file fixes the ids and titles. Episode
+    /// Four's enclosure is the rate-limited /slow.wav, the one the download scenario cancels mid-flight.</summary>
     internal static readonly (string Id, string Title)[] SeededEpisodes =
     [
         ("e2e-ep-1", "E2E Episode One"),
         ("e2e-ep-2", "E2E Episode Two"),
         ("e2e-ep-3", "E2E Episode Three"),
+        ("e2e-ep-4", "E2E Episode Four"),
     ];
 
     /// <summary>Two seeded stations; the first is the one a scenario picks and plays.</summary>

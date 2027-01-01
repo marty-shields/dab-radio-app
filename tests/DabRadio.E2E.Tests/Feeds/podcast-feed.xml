@@ -4,7 +4,9 @@
   and titles). e2e-run.sh copies this beside silence.wav and serves the folder at 127.0.0.1:8765, and adb reverse
   maps that port onto the emulator's own loopback, so nothing depends on a third-party feed host. The 300-second
   silent enclosure gives the tracker a real position to save, the in-progress row its "4 min left", and the download
-  scenarios a real file to fetch; itunes:duration 05:00 is what the now-playing card shows.
+  scenarios a real file to fetch; itunes:duration 05:00 is what the now-playing card shows. Episode Four's enclosure
+  is the rate-limited /slow.wav the stream server answers slowly, so its row stays in "Downloading" long enough for
+  the cancel scenario to observe it and cancel it.
 -->
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
   <channel>
@@ -30,6 +32,13 @@
       <guid>e2e-ep-3</guid>
       <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
       <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Four</title>
+      <guid>e2e-ep-4</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/slow.wav" type="audio/wav" />
       <itunes:duration>05:00</itunes:duration>
     </item>
   </channel>

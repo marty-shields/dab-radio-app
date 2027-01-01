@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using DabRadio.Core.Data;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Logging;
@@ -11,7 +12,8 @@ namespace DabRadio.Core.Tests;
 
 /// <summary>The downloader: one download at a time in request order, progress, cancel that deletes the partial and
 /// starts the next, failure that deletes the partial and reports, the cap's refusal and oldest-first eviction, the
-/// deferred remove with its Undo window, and the orphan partial a killed download leaves behind.</summary>
+/// deferred remove with its Undo window (a re-download inside it keeps the file), a delete that waits for an
+/// in-flight download, a file name that always fits, and the orphan partial a killed download leaves behind.</summary>
 public class EpisodeDownloaderTests
 {
     private static readonly DateTimeOffset FixedNow = new(2027, 1, 1, 11, 0, 0, TimeSpan.Zero);
@@ -288,6 +290,26 @@ public class EpisodeDownloaderTests
     }
 
     [Test]
+    public async Task long_id_gets_a_file_name_that_fits()
+    {
+        // Without a guid the id is the enclosure url, and a signed podcast url routinely outgrows the file system's limit.
+        var longId = "https://media.example/full/" + new string('x', 300) + "/episode.mp3?token=abc123";
+        var episode = new PodcastEpisode(longId, "show-daily-build", "The Daily Build", "Ep: A long one", null, "48:00", "https://feeds.example/long.mp3");
+        downloader = NewDownloader(new FakeHandler(_ => Ok(new MemoryStream(Bytes(10)), 10)));
+
+        var result = await downloader.DownloadAsync(episode);
+        var record = await store.GetAsync(longId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Loaded(), Is.EqualTo(EpisodeDownloadResult.Completed));
+            Assert.That(record, Is.Not.Null);
+            Assert.That(Encoding.UTF8.GetByteCount(Path.GetFileName(record!.FilePath)), Is.LessThanOrEqualTo(255), "the file name always fits the file system's limit");
+            Assert.That(File.Exists(record.FilePath), Is.True);
+        });
+    }
+
+    [Test]
     public async Task remove_defers_the_file_delete_and_undo_restores()
     {
         var record = await Seed("ep-1", 500);
@@ -325,6 +347,27 @@ public class EpisodeDownloaderTests
     }
 
     [Test]
+    public async Task re_download_inside_the_undo_window_keeps_the_file()
+    {
+        var removed = await Seed("ep-1", 500);
+        var window = await Seed("ep-2", 500); // The clock: a second deferred remove whose file's gone shows the window has passed.
+        downloader = NewDownloader(new FakeHandler(_ => Ok(new MemoryStream(Bytes(10)), 10)), TimeSpan.FromMilliseconds(100));
+
+        await downloader.RemoveAsync("ep-1");
+        var redownload = downloader.DownloadAsync(Episode("ep-1"));
+        await downloader.RemoveAsync("ep-2");
+        await redownload;
+        await WaitUntilAsync(() => !File.Exists(window.FilePath));
+        var record = await store.GetAsync("ep-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(record, Is.Not.Null, "the re-download completes and saves its record");
+            Assert.That(File.Exists(removed.FilePath), Is.True, "the deferred delete must not unlink the file the re-download wrote");
+        });
+    }
+
+    [Test]
     public async Task delete_removes_record_and_file_at_once()
     {
         var record = await Seed("ep-1", 500);
@@ -337,6 +380,28 @@ public class EpisodeDownloaderTests
         {
             Assert.That(deleted, Is.Null);
             Assert.That(File.Exists(record.FilePath), Is.False, "marking watched frees the file at once");
+        });
+    }
+
+    [Test]
+    public async Task delete_waits_for_an_in_flight_download_so_a_watched_episode_keeps_no_record()
+    {
+        var gatedStore = new GatedSaveStore();
+        downloader = new EpisodeDownloader(new FakeHandler(_ => Ok(new MemoryStream(Bytes(200)), 200)), downloadsFolder, gatedStore, new FixedTimeProvider(FixedNow), logger, EpisodeDownloader.RemoveGrace);
+
+        var download = downloader.DownloadAsync(Episode("ep-1"));
+        await gatedStore.SaveReached.Task; // The download has read every byte and sits on its record's save.
+
+        var delete = downloader.DeleteAsync("ep-1"); // Watching the episode while its download finishes.
+        gatedStore.ReleaseSave();
+        await download;
+        await delete;
+        var record = await gatedStore.GetAsync("ep-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(record, Is.Null, "the save the in-flight download made goes with the record, not after it");
+            Assert.That(Directory.GetFiles(downloadsFolder), Is.Empty, "no record, no file");
         });
     }
 
@@ -427,6 +492,38 @@ public class EpisodeDownloaderTests
             Requested.Add(request.RequestUri?.ToString() ?? "");
             return Task.FromResult(responder(request));
         }
+    }
+
+    /// <summary>An in-memory download store whose save can be held, so a test can park the downloader between its
+    /// last read and the record's save — the window <see cref="EpisodeDownloader.DeleteAsync"/> has to cover.</summary>
+    private sealed class GatedSaveStore : IEpisodeDownloadStore
+    {
+        private readonly Dictionary<string, EpisodeDownloadRecord> rows = [];
+        private readonly TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Set once, when a save is first reached and held.</summary>
+        public TaskCompletionSource SaveReached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void ReleaseSave() => gate.TrySetResult();
+
+        public Task<EpisodeDownloadRecord?> GetAsync(string id) => Task.FromResult(rows.GetValueOrDefault(id));
+
+        public Task<IReadOnlyList<EpisodeDownloadRecord>> AllAsync() => Task.FromResult<IReadOnlyList<EpisodeDownloadRecord>>(rows.Values.ToList());
+
+        public async Task SaveAsync(EpisodeDownloadRecord record)
+        {
+            SaveReached.TrySetResult();
+            await gate.Task;
+            rows[record.Id] = record;
+        }
+
+        public Task RemoveAsync(string id)
+        {
+            rows.Remove(id);
+            return Task.CompletedTask;
+        }
+
+        public Task<string> ResolvePlaybackUrlAsync(PodcastEpisode episode) => Task.FromResult(episode.EnclosureUrl);
     }
 
     /// <summary>A download body that hands over its first chunk at once, then waits until <see cref="Release"/>, so a

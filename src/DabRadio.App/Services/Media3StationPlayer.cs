@@ -413,12 +413,6 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private void StartPlayback(IExoPlayer player, string title, string url)
     {
         var uri = ToUri(url);
-        if (uri is null)
-        {
-            Log.LogPlaybackFailed(logger, title, "The media item's uri could not be built");
-            return;
-        }
-
         using var metadataBuilder = new MediaMetadata.Builder();
         metadataBuilder.SetTitle(title);
         using var itemBuilder = new MediaItem.Builder();
@@ -439,11 +433,12 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     }
 
     /// <summary>An episode plays from its downloaded file or from the stream; Media3 takes a file as a file://
-    /// uri and a stream by its http(s) uri. Null only when the path forms no uri at all, which our own paths never do.</summary>
-    private static global::Android.Net.Uri? ToUri(string url) =>
+    /// uri and a stream by its http(s) uri. The bindings annotate both calls nullable, but Java's parse and
+    /// fromFile never return null for a non-null input.</summary>
+    private static global::Android.Net.Uri ToUri(string url) =>
         url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-            ? global::Android.Net.Uri.Parse(url)
-            : global::Android.Net.Uri.FromFile(new Java.IO.File(url));
+            ? global::Android.Net.Uri.Parse(url)!
+            : global::Android.Net.Uri.FromFile(new Java.IO.File(url))!;
 
     private void RequestAudioFocus()
     {
