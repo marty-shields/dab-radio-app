@@ -93,6 +93,25 @@ public class ItunesSearchClientTests
     }
 
     [Test]
+    public async Task Search_reads_a_numeric_collection_id()
+    {
+        // iTunes sends collectionId as a JSON number, not a string; a number used to fail the whole search.
+        var handler = new StubHandler("""
+        {"resultCount":1,"results":[
+          {"wrapperType":"track","kind":"podcast","collectionId":1019576853,"artistName":"Software Engineering Daily","collectionName":"Software Engineering Daily","feedUrl":"https://softwareengineeringdaily.com/feed/podcast/"}
+        ]}
+        """);
+        using var client = new ItunesSearchClient(handler);
+
+        var result = await client.SearchAsync("software");
+
+        Assert.That(result.Loaded(), Is.EqualTo(new[]
+        {
+            new PodcastShow("1019576853", "https://softwareengineeringdaily.com/feed/podcast/", "Software Engineering Daily", "Software Engineering Daily", null),
+        }));
+    }
+
+    [Test]
     public async Task Search_returns_failed_when_the_body_is_over_the_cap()
     {
         using var client = new ItunesSearchClient(new StubHandler(new string('x', HttpRead.MaxBodyBytes + 1)));

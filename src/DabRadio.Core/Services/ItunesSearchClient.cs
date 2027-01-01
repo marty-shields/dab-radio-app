@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DabRadio.Core.Domain;
@@ -96,9 +97,36 @@ public sealed partial class ItunesSearchClient : IPodcastSearchClient, IDisposab
         [property: JsonPropertyName("results")] IReadOnlyList<Row>? Rows);
 
     private sealed record Row(
-        [property: JsonPropertyName("collectionId")] string? Id,
+        [property: JsonPropertyName("collectionId"), JsonConverter(typeof(TextOrNumberConverter))] string? Id,
         [property: JsonPropertyName("collectionName")] string? Name,
         [property: JsonPropertyName("artistName")] string? Author,
         [property: JsonPropertyName("feedUrl")] string? FeedUrl,
         [property: JsonPropertyName("artworkUrl600")] string? ArtworkUrl);
+
+    /// <summary>iTunes sends collectionId as a JSON number; reads either token as text so a number does not fail the whole search.</summary>
+    private sealed class TextOrNumberConverter : JsonConverter<string?>
+    {
+        public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType switch
+            {
+                JsonTokenType.String => reader.GetString(),
+                JsonTokenType.Number => reader.TryGetInt64(out var whole)
+                    ? whole.ToString(CultureInfo.InvariantCulture)
+                    : reader.GetDouble().ToString("R", CultureInfo.InvariantCulture),
+                JsonTokenType.Null => null,
+                _ => throw new JsonException($"Expected a string or number, found {reader.TokenType}"),
+            };
+
+        public override void Write(Utf8JsonWriter writer, string? value, JsonSerializerOptions options)
+        {
+            if (value is null)
+            {
+                writer.WriteNullValue();
+            }
+            else
+            {
+                writer.WriteStringValue(value);
+            }
+        }
+    }
 }
