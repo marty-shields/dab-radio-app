@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The show the Episode Progress scenarios seed (SeedSteps.SeededEpisodes fixes the same ids and titles). e2e-run.sh
-  copies this beside silence.wav and serves the folder at 127.0.0.1:8765, and adb reverse maps that port onto the
-  emulator's own loopback, so nothing depends on a third-party feed host. The 300-second silent enclosure gives the
-  tracker a real position to save and the in-progress row its "4 min left"; itunes:duration 05:00 is what an
-  untouched row shows as "5 min".
+  The show the Episode Progress and Episode Downloads scenarios seed (SeedSteps.SeededEpisodes fixes the same ids
+  and titles). e2e-run.sh copies this beside silence.wav and serves the folder at 127.0.0.1:8765, and adb reverse
+  maps that port onto the emulator's own loopback, so nothing depends on a third-party feed host. The 300-second
+  silent enclosure gives the tracker a real position to save, the in-progress row its "4 min left", and the download
+  scenarios a real file to fetch; itunes:duration 05:00 is what the now-playing card shows.
 -->
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
   <channel>

@@ -1,16 +1,16 @@
 Feature: Episode Progress
-  The episode list shows where listening stands: untouched rows keep the feed's duration, an in-progress row shows its
-  minutes left, a watched row wears a badge, and a cold start restores the last in-progress episode paused.
+  The episode list shows where listening stands: an untouched row wears no mark, an in-progress row shows its
+  minutes left, a watched row wears a ✓, and a cold start restores the last in-progress episode paused.
 
   # Every scenario starts from a fresh install (the hook clears the app's data) with one saved show seeded (Given):
   # its feed and its 300-second silent enclosure are served by e2e-run.sh, so nothing depends on a third-party host.
   # Progress state comes from the app itself — the tracker saves the playing position every 10 seconds — and the step
   # that needs it waits for the app's own log line that the save landed, never a blind sleep.
   @smoke
-  Scenario: Untouched episodes keep the feed's duration
+  Scenario: Untouched episodes show their date and wear no mark
     Given the device holds a seeded podcast show
     When I open the seeded podcast
-    Then every episode row shows "5 min" and none shows a Watched badge
+    Then every episode row shows "28 Dec 2026" and none shows a mark
 
   @smoke
   Scenario: An in-progress episode shows its minutes left
@@ -42,6 +42,6 @@ Feature: Episode Progress
     When I mark the playing episode watched
     Then the mark-watched check is gone
     When I open the seeded podcast
-    Then the row of "E2E Episode One" shows a Watched badge
+    Then the row of "E2E Episode One" shows a watched check
     When I restart the app
     Then the Podcasts tab shows no episode

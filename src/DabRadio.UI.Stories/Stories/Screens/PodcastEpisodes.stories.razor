@@ -6,14 +6,47 @@
 <Stories TComponent="PodcastEpisodesView" Layout="typeof(PhoneLayout)">
 
     <Story Name="Loaded">
+        <Description>
+            <p>The six row states at rest, newest first: queued, downloading ("Downloading · X%" detail, no ring), in progress (the "X min left" aside), downloaded (⬇), watched (✓) and fresh. Watched and downloaded never coexist: marking watched deletes the file.</p>
+        </Description>
         <Template>
             <PodcastEpisodesView
-                Show="@SampleData.PodcastShows[0]"
-                Episodes="@SampleData.PodcastEpisodes"
-                Progress="@SampleData.PodcastEpisodeProgress"
+                Show="@SampleData.PodcastStateShow"
+                Episodes="@SampleData.PodcastEpisodeStates"
+                Progress="@SampleData.PodcastEpisodeStateProgress"
+                Downloads="@SampleData.PodcastEpisodeStateDownloads"
+                DownloadingId="ep-118"
+                Percent="42"
+                QueuedIds="@QueuedEpisodes"
                 OnBack="_ => { }"
                 OnRetry="_ => { }"
-                OnPick="_ => { }" />
+                OnPick="_ => { }"
+                OnDownload="_ => { }"
+                OnCancel="_ => { }"
+                OnRemove="_ => { }" />
+        </Template>
+    </Story>
+
+    <Story Name="Swiped">
+        <Description>
+            <p>Peek-and-tap: swipe a row left to reveal its action chip, then tap the chip to run it; the row slides back on its own. The chip follows the row's state: Download on a fresh, in-progress or watched row, Remove on a downloaded one, Cancel on a downloading or queued one. While a row is open its chevron and trailing glyph hide. Drag a row in the preview to open it.</p>
+            <p>Known limitation: the gesture is swipe-only; there is no TalkBack or keyboard fallback yet.</p>
+        </Description>
+        <Template>
+            <PodcastEpisodesView
+                Show="@SampleData.PodcastStateShow"
+                Episodes="@SampleData.PodcastEpisodeStates"
+                Progress="@SampleData.PodcastEpisodeStateProgress"
+                Downloads="@SampleData.PodcastEpisodeStateDownloads"
+                DownloadingId="ep-118"
+                Percent="42"
+                QueuedIds="@QueuedEpisodes"
+                OnBack="_ => { }"
+                OnRetry="_ => { }"
+                OnPick="_ => { }"
+                OnDownload="_ => { }"
+                OnCancel="_ => { }"
+                OnRemove="_ => { }" />
         </Template>
     </Story>
 
@@ -33,4 +66,6 @@
 
 @code {
     private static readonly IReadOnlyList<PodcastEpisode> NoEpisodes = Array.Empty<PodcastEpisode>();
+
+    private static readonly string[] QueuedEpisodes = ["ep-119"];
 }

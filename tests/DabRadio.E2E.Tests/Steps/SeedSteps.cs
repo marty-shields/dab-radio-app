@@ -43,6 +43,9 @@ public sealed class SeedSteps(Native native, WebView web)
         ("e2e-0000-0000-0000-000000000002", "E2E Test FM Two"),
     ];
 
+    /// <summary>The seeded episode with this title.</summary>
+    internal static (string Id, string Title) Episode(string title) => SeededEpisodes.Single(e => e.Title == title);
+
     [Given(@"the device holds a seeded station list and last station")]
     public void SeedDeviceData()
     {

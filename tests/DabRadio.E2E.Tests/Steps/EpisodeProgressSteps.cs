@@ -28,7 +28,7 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
     [When(@"I play the episode ""(.*)""")]
     public void WhenPlayEpisode(string title)
     {
-        web.Tap($"episode-{Episode(title).Id}");
+        web.Tap($"episode-{SeedSteps.Episode(title).Id}");
         web.Eventually(() => web.Exists("stop"), Is.True, $"playing {title}");
     }
 
@@ -45,29 +45,31 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
         native.Launch();
     }
 
-    [Then(@"every episode row shows ""(.*)"" and none shows a Watched badge")]
-    public void ThenEveryRowShows(string aside)
+    [Then(@"every episode row shows ""(.*)"" and none shows a mark")]
+    public void ThenEveryRowShowsDateAndNoMark(string detail)
     {
         foreach (var episode in SeedSteps.SeededEpisodes)
         {
-            Assert.That(web.Text($"episode-{episode.Id}"), Does.Contain(aside), $"{episode.Id}'s row did not show {aside}");
+            Assert.That(web.Text($"episode-{episode.Id}"), Does.Contain(detail), $"{episode.Id}'s row did not show {detail}");
         }
 
-        Assert.That(BadgeCount(), Is.EqualTo(0), "no episode is watched yet");
+        Assert.That(MarkCount("[data-testid^=episode-] .trailing svg"), Is.EqualTo(0), "no episode is watched or downloaded yet");
     }
 
     [Then(@"the app saves the progress of ""(.*)""")]
-    public void ThenAppSavesProgress(string title) => WaitEpisodeSaved(Episode(title).Id);
+    public void ThenAppSavesProgress(string title) => WaitEpisodeSaved(SeedSteps.Episode(title).Id);
 
     [Then(@"the row of ""(.*)"" shows ""(.*)""")]
     public void ThenRowShows(string title, string aside) =>
-        Assert.That(web.Text($"episode-{Episode(title).Id}"), Does.Contain(aside), $"the row did not show {aside}");
+        Assert.That(web.Text($"episode-{SeedSteps.Episode(title).Id}"), Does.Contain(aside), $"the row did not show {aside}");
 
-    [Then(@"the row of ""(.*)"" shows a Watched badge")]
-    public void ThenRowShowsWatchedBadge(string title)
+    [Then(@"the row of ""(.*)"" shows a watched check")]
+    public void ThenRowShowsWatchedCheck(string title)
     {
-        Assert.That(web.Text($"episode-{Episode(title).Id}"), Does.Contain("Watched"), "the row did not show the badge");
-        Assert.That(BadgeCount(), Is.EqualTo(1), "only the watched episode's row shows a badge");
+        var episode = SeedSteps.Episode(title);
+        Assert.That(web.FindAll($"[data-testid=\"episode-{episode.Id}\"] .trailing svg.icon.success"), Has.Count.EqualTo(1),
+            "the row did not show the watched check");
+        Assert.That(MarkCount("[data-testid^=episode-] .trailing svg"), Is.EqualTo(1), "only the watched episode's row shows a check");
     }
 
     [Then(@"the now-playing card shows the mark-watched check")]
@@ -99,10 +101,7 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
         Assert.That(web.Exists("now-playing"), Is.False, "the tab still shows a now-playing card");
     }
 
-    private static (string Id, string Title) Episode(string title) =>
-        SeedSteps.SeededEpisodes.Single(e => e.Title == title);
-
-    private int BadgeCount() => web.FindAll("[data-testid=watched]").Count;
+    private int MarkCount(string selector) => web.FindAll(selector).Count;
 
     /// <summary>
     /// Waits for the app's confirmation that the row landed: the tracker logs the save (event 1401) when it writes,

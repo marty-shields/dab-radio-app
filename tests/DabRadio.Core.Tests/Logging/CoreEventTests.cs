@@ -28,5 +28,11 @@ public class CoreEventTests
             [CoreEvent.EpisodeProgressMarkedWatched] = 1402,
             [CoreEvent.EpisodeProgressStoreFailed] = 1403,
             [CoreEvent.EpisodeProgressTickFailed] = 1404,
+            [CoreEvent.DownloadStarted] = 1501,
+            [CoreEvent.DownloadProgress] = 1502,
+            [CoreEvent.DownloadCompleted] = 1503,
+            [CoreEvent.DownloadFailed] = 1504,
+            [CoreEvent.DownloadEvicted] = 1505,
+            [CoreEvent.DownloadStoreFailed] = 1506,
         }));
 }

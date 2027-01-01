@@ -11,8 +11,8 @@ namespace DabRadio.UI.Tests;
 /// Creates a fresh bUnit context for each test with the UI's services (<see cref="UiServiceCollectionExtensions.AddUi"/>),
 /// a <see cref="FakeTimeProvider"/> that never moves, a <see cref="FakeStationPlayer"/>, a <see cref="FakeStationCache"/>,
 /// a <see cref="FakeLastStationStore"/>, a <see cref="SampleSavedStationStore"/>, a <see cref="SampleSavedPodcastStore"/>,
-/// a <see cref="FakeEpisodeProgressStore"/>, a <see cref="FakePodcastSearchClient"/> and a <see cref="FakePodcastFeedClient"/>,
-/// all of which tests may replace or set up.
+/// a <see cref="FakeEpisodeProgressStore"/>, a <see cref="FakeEpisodeDownloadStore"/>, a <see cref="FakeEpisodeDownloader"/>, a <see cref="FakePodcastSearchClient"/>
+/// and a <see cref="FakePodcastFeedClient"/>, all of which tests may replace or set up.
 /// </summary>
 public abstract class ComponentTestBase
 {
@@ -36,6 +36,12 @@ public abstract class ComponentTestBase
     /// <summary>The episode progress store the rendered pages use; holds no rows unless a test seeds one.</summary>
     protected FakeEpisodeProgressStore Progress { get; private set; } = null!;
 
+    /// <summary>The download store the rendered pages use; holds no records unless a test seeds one.</summary>
+    protected FakeEpisodeDownloadStore DownloadStore { get; private set; } = null!;
+
+    /// <summary>The downloader the rendered pages use; records their calls and downloads nothing.</summary>
+    protected FakeEpisodeDownloader Downloader { get; private set; } = null!;
+
     /// <summary>The iTunes search the rendered pages use; the sample shows unless a test makes it fail or change it.</summary>
     protected FakePodcastSearchClient PodcastSearch { get; private set; } = null!;
 
@@ -52,6 +58,8 @@ public abstract class ComponentTestBase
         SavedStations = new SampleSavedStationStore();
         SavedPodcasts = new SampleSavedPodcastStore();
         Progress = new FakeEpisodeProgressStore();
+        DownloadStore = new FakeEpisodeDownloadStore();
+        Downloader = new FakeEpisodeDownloader { Store = DownloadStore };
         PodcastSearch = new FakePodcastSearchClient();
         PodcastFeed = new FakePodcastFeedClient();
         Context.Services.AddUi();
@@ -62,6 +70,8 @@ public abstract class ComponentTestBase
         Context.Services.AddSingleton<ISavedStationStore>(SavedStations);
         Context.Services.AddSingleton<ISavedPodcastStore>(SavedPodcasts);
         Context.Services.AddSingleton<IEpisodeProgressStore>(Progress);
+        Context.Services.AddSingleton<IEpisodeDownloadStore>(DownloadStore);
+        Context.Services.AddSingleton<IEpisodeDownloader>(Downloader);
         Context.Services.AddSingleton<IPodcastSearchClient>(PodcastSearch);
         Context.Services.AddSingleton<IPodcastFeedClient>(PodcastFeed);
         Context.Services.AddSingleton<IAppVersion>(new SampleAppVersion());

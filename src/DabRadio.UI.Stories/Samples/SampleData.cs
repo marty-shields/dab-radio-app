@@ -32,11 +32,32 @@ public static class SampleData
         new("ep-116", "show-daily-build", "The Daily Build", "Ep 116: One hundred episodes", new DateTimeOffset(2026, 1, 14, 9, 0, 0, TimeSpan.Zero), "45:00", "https://media.example/ep-116.mp3"),
     ];
 
-    /// <summary>The progress rows the <c>PodcastEpisodes</c> story shows for <see cref="PodcastEpisodes"/>: the first
-    /// episode in progress, the second watched, the last untouched.</summary>
-    public static readonly IReadOnlyList<EpisodeProgressRecord> PodcastEpisodeProgress =
+    /// <summary>The show the row-state story shows, as the wireframe draws it.</summary>
+    public static readonly PodcastShow PodcastStateShow =
+        new("show-deep-thinking", "https://feeds.example/deep-thinking.xml", "Deep Thinking", "Monthly", null);
+
+    /// <summary>The six episodes the row-state story shows, newest first: one queued, one downloading, one in
+    /// progress, one downloaded, one watched, one fresh.</summary>
+    public static readonly IReadOnlyList<PodcastEpisode> PodcastEpisodeStates =
     [
-        new() { Id = "ep-118", PositionSeconds = 2160, DurationSeconds = 2880 },
-        new() { Id = "ep-117", Watched = true },
+        new("ep-119", "show-deep-thinking", "Deep Thinking", "Ep 119 — Two of a kind", new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero), "38:00", "https://media.example/ep-119.mp3"),
+        new("ep-118", "show-deep-thinking", "Deep Thinking", "Ep 118 — The one about files", new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero), "44:00", "https://media.example/ep-118.mp3"),
+        new("ep-117", "show-deep-thinking", "Deep Thinking", "Ep 117 — Offline thinking", new DateTimeOffset(2026, 12, 5, 9, 0, 0, TimeSpan.Zero), "32:00", "https://media.example/ep-117.mp3"),
+        new("ep-116", "show-deep-thinking", "Deep Thinking", "Ep 116 — Swipe to download", new DateTimeOffset(2026, 11, 28, 9, 0, 0, TimeSpan.Zero), "40:00", "https://media.example/ep-116.mp3"),
+        new("ep-115", "show-deep-thinking", "Deep Thinking", "Ep 115 — The long goodbye", new DateTimeOffset(2026, 11, 21, 9, 0, 0, TimeSpan.Zero), "58:00", "https://media.example/ep-115.mp3"),
+        new("ep-114", "show-deep-thinking", "Deep Thinking", "Ep 114 — The marathon special", new DateTimeOffset(2026, 11, 14, 9, 0, 0, TimeSpan.Zero), "92:00", "https://media.example/ep-114.mp3"),
+    ];
+
+    /// <summary>The progress rows the row-state story shows: <c>ep-117</c> 12 minutes from its end, <c>ep-115</c> watched.</summary>
+    public static readonly IReadOnlyList<EpisodeProgressRecord> PodcastEpisodeStateProgress =
+    [
+        new() { Id = "ep-117", PositionSeconds = 1200, DurationSeconds = 1920 },
+        new() { Id = "ep-115", Watched = true },
+    ];
+
+    /// <summary>The download record the row-state story shows: <c>ep-116</c>, downloaded.</summary>
+    public static readonly IReadOnlyList<EpisodeDownloadRecord> PodcastEpisodeStateDownloads =
+    [
+        new() { Id = "ep-116", Title = "Ep 116 — Swipe to download", FilePath = "/downloads/ep-116.mp3", SizeBytes = 38_870_000, CompletedUtc = new DateTimeOffset(2026, 11, 29, 8, 0, 0, TimeSpan.Zero) },
     ];
 }

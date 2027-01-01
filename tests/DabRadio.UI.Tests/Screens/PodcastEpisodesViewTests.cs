@@ -1,8 +1,11 @@
+using AngleSharp.Dom;
 using DabRadio.Core.Data;
 using DabRadio.Core.Domain;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
 using Shields.UI.Components.Actions;
+using Shields.UI.Components.Feedback;
+using Shields.UI.Components.Lists;
 
 namespace DabRadio.UI.Tests.Screens;
 
@@ -11,7 +14,7 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     private static readonly PodcastShow Show = SampleData.PodcastShows[0]; // The Daily Build.
 
     [Test]
-    public void Loaded_Renders_a_row_per_episode_with_date_and_duration()
+    public void Loaded_Renders_a_row_per_episode_with_title_and_date()
     {
         var cut = Context.Render<PodcastEpisodesView>(p => p
             .Add(x => x.Show, Show)
@@ -23,7 +26,8 @@ public class PodcastEpisodesViewTests : ComponentTestBase
             Assert.That(rows, Has.Count.EqualTo(3));
             Assert.That(rows[0].TextContent, Does.Contain("Ep 118: Rethinking the cache"));
             Assert.That(rows[0].TextContent, Does.Contain("28 Jan 2026"));
-            Assert.That(rows[0].TextContent, Does.Contain("48 min"));
+            Assert.That(rows[0].TextContent, Does.Not.Contain("48 min"), "layout A has no duration aside");
+            Assert.That(cut.FindAll(".aside"), Is.Empty);
             Assert.That(rows.Select(row => row.GetAttribute("data-testid")),
                 Is.EqualTo(new[] { "episode-ep-118", "episode-ep-117", "episode-ep-116" }), "Feed order, newest first.");
         });
@@ -63,6 +67,20 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
+    public void The_screen_hosts_the_snackbar_so_its_messages_show_here()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindComponents<Snackbar>(), Has.Count.EqualTo(1), "the page's snackbars need a host on this screen");
+            Assert.That(cut.FindAll("[data-testid=snackbar]"), Is.Empty, "no message is showing yet");
+        });
+    }
+
+    [Test]
     public async Task Row_Tap_raises_OnPick_with_the_episode()
     {
         PodcastEpisode? picked = null;
@@ -88,7 +106,7 @@ public class PodcastEpisodesViewTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Contain("12 min left"), "48 minus 36 minutes");
-            Assert.That(cut.FindAll("[data-testid=watched]"), Is.Empty);
+            Assert.That(cut.FindAll("[data-testid=episode-ep-118] .trailing"), Is.Empty, "an in-progress row shows no end mark");
         });
     }
 
@@ -113,26 +131,30 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
-    public void Row_shows_watched_badge()
+    public void Watched_row_shows_a_success_check_mark()
     {
         var progress = new[] { new EpisodeProgressRecord { Id = "ep-117", Watched = true } };
         var cut = Context.Render<PodcastEpisodesView>(p => p
             .Add(x => x.Show, Show)
             .Add(x => x.Episodes, SampleData.PodcastEpisodes)
             .Add(x => x.Progress, progress));
-        var check = Context.Render<Icon>(p => p.Add(x => x.Name, IconName.Check));
+        var check = Context.Render<Icon>(p => p
+            .Add(x => x.Name, IconName.Check)
+            .Add(x => x.Tone, IconTone.Success));
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find("[data-testid=episode-ep-117] [data-testid=watched]").TextContent, Does.Contain("Watched"));
+            var trailing = cut.Find("[data-testid=episode-ep-117] .trailing");
+            Assert.That(trailing.QuerySelector("svg")!.GetAttribute("class"), Does.Contain("success"), "the check takes the success tone");
+            Assert.That(trailing.QuerySelector("svg path")!.GetAttribute("d"),
+                Is.EqualTo(check.Find("svg path").GetAttribute("d")), "the kit's check glyph, IconName.Check");
+            Assert.That(cut.Find("[data-testid=episode-ep-117]").TextContent, Does.Not.Contain("Watched"), "the old badge is gone");
             Assert.That(cut.Find("[data-testid=episode-ep-117]").TextContent, Does.Not.Contain("min left"), "a watched row keeps no position aside");
-            Assert.That(cut.Find("[data-testid=watched] svg path").GetAttribute("d"),
-                Is.EqualTo(check.Find("svg path").GetAttribute("d")), "the kit's check glyph, IconName.Check, not the badge's default record mark");
         });
     }
 
     [Test]
-    public void Untouched_row_keeps_duration_aside()
+    public void Untouched_row_has_no_duration_aside()
     {
         var progress = new[] { new EpisodeProgressRecord { Id = "ep-118", PositionSeconds = 2160, DurationSeconds = 2880 } };
         var cut = Context.Render<PodcastEpisodesView>(p => p
@@ -140,8 +162,202 @@ public class PodcastEpisodesViewTests : ComponentTestBase
             .Add(x => x.Episodes, SampleData.PodcastEpisodes)
             .Add(x => x.Progress, progress));
 
-        Assert.That(cut.Find("[data-testid=episode-ep-116]").TextContent, Does.Contain("45 min"), "the feed's duration stays for an untouched row");
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-ep-116]").TextContent, Does.Not.Contain("45 min"), "layout A drops the duration aside");
+            Assert.That(cut.FindAll("[data-testid=episode-ep-116] .aside"), Is.Empty);
+        });
     }
+
+    [Test]
+    public void Downloaded_row_shows_the_download_mark()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Downloads, [DownloadRecord("ep-117")]));
+        var download = Context.Render<Icon>(p => p.Add(x => x.Name, IconName.Download));
+
+        Assert.Multiple(() =>
+        {
+            var trailing = cut.Find("[data-testid=episode-ep-117] .trailing");
+            Assert.That(trailing.QuerySelector("svg path")!.GetAttribute("d"),
+                Is.EqualTo(download.Find("svg path").GetAttribute("d")), "the kit's download glyph, IconName.Download");
+            Assert.That(trailing.QuerySelector("svg")!.GetAttribute("class"), Does.Not.Contain("success"), "the mark keeps the text colour");
+        });
+    }
+
+    [Test]
+    public void Downloading_row_shows_its_percent_instead_of_the_date()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.DownloadingId, "ep-118")
+            .Add(x => x.Percent, 42));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-ep-118] .detail").TextContent, Is.EqualTo("Downloading · 42%"));
+            Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Not.Contain("28 Jan 2026"));
+            Assert.That(cut.FindAll("[data-testid=episode-ep-118] .trailing"), Is.Empty, "no end mark while a download runs");
+        });
+    }
+
+    [Test]
+    public void Downloading_row_without_a_percent_shows_no_number()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.DownloadingId, "ep-118"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-ep-118] .detail").TextContent, Is.EqualTo("Downloading"));
+            Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Not.Contain("%"));
+        });
+    }
+
+    [Test]
+    public void Queued_row_shows_queued_instead_of_the_date()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.QueuedIds, new[] { "ep-116" }));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episode-ep-116] .detail").TextContent, Is.EqualTo("Queued"));
+            Assert.That(cut.Find("[data-testid=episode-ep-116]").TextContent, Does.Not.Contain("21 Jan 2026"));
+            Assert.That(cut.FindAll("[data-testid=episode-ep-116] .trailing"), Is.Empty, "no end mark while a download waits");
+        });
+    }
+
+    [Test]
+    public void Fresh_and_downloaded_rows_offer_download_or_remove_chips()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Downloads, [DownloadRecord("ep-117")]));
+
+        Assert.Multiple(() =>
+        {
+            var fresh = SwipeChips.Chip(cut, "episode-ep-118");
+            Assert.That(fresh.QuerySelector(".label")!.TextContent, Is.EqualTo("Download"));
+            Assert.That(fresh.QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("primary"), "the primary chip invites the download");
+
+            var downloaded = SwipeChips.Chip(cut, "episode-ep-117");
+            Assert.That(downloaded.QuerySelector(".label")!.TextContent, Is.EqualTo("Remove"));
+            Assert.That(downloaded.QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("danger"), "removing a download is destructive");
+        });
+    }
+
+    [Test]
+    public void Downloading_and_queued_rows_offer_a_cancel_chip()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.DownloadingId, "ep-118")
+            .Add(x => x.Percent, 42)
+            .Add(x => x.QueuedIds, new[] { "ep-117" }));
+
+        Assert.Multiple(() =>
+        {
+            foreach (var testId in new[] { "episode-ep-118", "episode-ep-117" })
+            {
+                var chip = SwipeChips.Chip(cut, testId);
+                Assert.That(chip.QuerySelector(".label")!.TextContent, Is.EqualTo("Cancel"));
+                Assert.That(chip.QuerySelector(".chip")!.GetAttribute("class"), Does.Contain("secondary"), "cancelling is not destructive");
+            }
+        });
+    }
+
+    [Test]
+    public void Download_chip_raises_OnDownload_with_the_episode()
+    {
+        PodcastEpisode? downloaded = null;
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.OnDownload, e => downloaded = e));
+
+        SwipeChips.Chip(cut, "episode-ep-118").Click();
+
+        Assert.That(downloaded, Is.EqualTo(SampleData.PodcastEpisodes[0]));
+    }
+
+    [Test]
+    public void Cancel_chip_raises_OnCancel_with_the_episode_id()
+    {
+        string? cancelled = null;
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.DownloadingId, "ep-118")
+            .Add(x => x.OnCancel, id => cancelled = id));
+
+        SwipeChips.Chip(cut, "episode-ep-118").Click();
+
+        Assert.That(cancelled, Is.EqualTo("ep-118"));
+    }
+
+    [Test]
+    public void Remove_chip_raises_OnRemove_with_the_episode_id()
+    {
+        string? removed = null;
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Downloads, [DownloadRecord("ep-117")])
+            .Add(x => x.OnRemove, id => removed = id));
+
+        SwipeChips.Chip(cut, "episode-ep-117").Click();
+
+        Assert.That(removed, Is.EqualTo("ep-117"));
+    }
+
+    [Test]
+    public async Task Tap_on_an_open_row_closes_it_without_raising_OnPick()
+    {
+        PodcastEpisode? picked = null;
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.OnPick, e => picked = e));
+
+        var row = cut.FindComponents<ListRow>().First(r => r.Instance.TestId == "episode-ep-117");
+        await cut.InvokeAsync(() => row.Instance.SetOpenAsync(true));
+
+        cut.Find("[data-testid=episode-ep-117]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(picked, Is.Null, "a tap on the open row body closes it; it does not play");
+            Assert.That(Host(cut, "episode-ep-117").GetAttribute("class"), Does.Not.Contain("open"));
+        });
+    }
+
+    /// <summary>A download record for an episode, as if its download had completed.</summary>
+    private static EpisodeDownloadRecord DownloadRecord(string episodeId)
+    {
+        var episode = SampleData.PodcastEpisodes.Single(e => e.Id == episodeId);
+        return new EpisodeDownloadRecord
+        {
+            Id = episode.Id,
+            Title = episode.Title,
+            FilePath = $"/downloads/{episode.Id}.mp3",
+            SizeBytes = 1024,
+            CompletedUtc = DateTimeOffset.UtcNow,
+        };
+    }
+
+    /// <summary>The row's swipe host, the element that carries the chip strip next to the row.</summary>
+    private static IElement Host(IRenderedComponent<PodcastEpisodesView> cut, string testId) =>
+        cut.FindAll("[data-listrow]").Single(h => h.QuerySelector($"[data-testid={testId}]") is not null);
 
     [Test]
     public void Loading_ShowsTheSpinner()

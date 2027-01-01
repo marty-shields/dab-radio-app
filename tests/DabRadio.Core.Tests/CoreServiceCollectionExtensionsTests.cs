@@ -23,6 +23,7 @@ public class CoreServiceCollectionExtensionsTests
             (typeof(IPodcastFeedClient), typeof(RssPodcastFeedClient), ServiceLifetime.Singleton),
             (typeof(DatabaseGate), typeof(DatabaseGate), ServiceLifetime.Singleton),
             (typeof(IEpisodeProgressStore), (Type?)null, ServiceLifetime.Singleton),
+            (typeof(IEpisodeDownloadStore), (Type?)null, ServiceLifetime.Singleton),
             (typeof(ISavedStationStore), (Type?)null, ServiceLifetime.Singleton),
             (typeof(ISavedPodcastStore), (Type?)null, ServiceLifetime.Singleton),
             (typeof(EpisodeProgressTracker), typeof(EpisodeProgressTracker), ServiceLifetime.Singleton),
@@ -38,6 +39,17 @@ public class CoreServiceCollectionExtensionsTests
             .BuildServiceProvider();
 
         Assert.That(provider.GetRequiredService<IEpisodeProgressStore>(), Is.InstanceOf<EpisodeProgressStore>());
+    }
+
+    [Test]
+    public void AddCore_ResolvesTheDownloadStoreBehindItsInterface()
+    {
+        using var provider = new ServiceCollection()
+            .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
+            .AddCore("stations.json", "progress.db3")
+            .BuildServiceProvider();
+
+        Assert.That(provider.GetRequiredService<IEpisodeDownloadStore>(), Is.InstanceOf<EpisodeDownloadStore>());
     }
 
     [Test]

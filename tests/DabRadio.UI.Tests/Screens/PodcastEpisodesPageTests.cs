@@ -12,7 +12,8 @@ using Shields.UI.Components.Feedback;
 namespace DabRadio.UI.Tests.Screens;
 
 /// <summary>The episode list resolves the show — the saved record or an iTunes lookup — fetches its feed, and a tap plays the episode,
-/// resuming at its saved place or, past its end, marking it watched with a toast — and returns to the Podcasts tab.</summary>
+/// resuming at its saved place or, past its end, marking it watched with a toast — and returns to the Podcasts tab. The rows'
+/// swipe chips download, cancel or remove the episode's download, with the too-large, failed, removed (Undo) and evicted snackbars.</summary>
 public class PodcastEpisodesPageTests : ComponentTestBase
 {
     private static readonly PodcastShow Show = SampleData.PodcastShows[0]; // The Daily Build.
@@ -173,10 +174,116 @@ public class PodcastEpisodesPageTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { episode.Id }));
+            Assert.That(Downloader.Deleted, Is.EqualTo(new[] { episode.Id }), "watching frees the episode's download at once");
             Assert.That(snackbar.Current!.Text, Is.EqualTo($"{episode.Title} is past its end — marked watched"));
             Assert.That(Player.CurrentEpisode, Is.EqualTo(episode));
             Assert.That(Player.Position, Is.EqualTo(TimeSpan.Zero), "it plays from the start");
             Assert.That(nav.Uri, Does.EndWith("/podcasts"));
+        });
+    }
+
+    [Test]
+    public async Task Download_chip_starts_the_download()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        SwipeChips.Chip(cut, "episode-ep-118").Click();
+        await WaitForRendererAsync();
+
+        Assert.That(Downloader.Downloaded, Is.EqualTo(new[] { SampleData.PodcastEpisodes[0] }));
+    }
+
+    [Test]
+    public async Task Download_too_large_shows_the_snackbar_and_logs()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        Downloader.DownloadResult = new ReadResult<EpisodeDownloadResult>(EpisodeDownloadResult.TooLarge);
+        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        SwipeChips.Chip(cut, "episode-ep-116").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snackbar.Current!.Text, Is.EqualTo("Episode too large to download"));
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(UiEvent.PodcastEpisodeTooLarge));
+        });
+    }
+
+    [Test]
+    public async Task Download_failure_shows_the_snackbar_and_logs_the_reason()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        Downloader.DownloadResult = new ReadResult<EpisodeDownloadResult>(new ReadFailed("disk full"));
+        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        SwipeChips.Chip(cut, "episode-ep-116").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snackbar.Current!.Text, Is.EqualTo("Download failed"));
+            var failure = LoggedEvents.Of(logger).Single(e => e.Id == UiEvent.PodcastDownloadFailed);
+            Assert.That(failure.Message, Does.Contain("disk full"), "the log carries the downloader's reason");
+        });
+    }
+
+    [Test]
+    public async Task Remove_shows_undo_snackbar_and_undo_bring_the_download_back()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var episode = SampleData.PodcastEpisodes[1]; // Ep 117.
+        DownloadStore.Seed(episode);
+        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        SwipeChips.Chip(cut, "episode-ep-117").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Downloader.Removed, Is.EqualTo(new[] { episode.Id }));
+            Assert.That(snackbar.Current!.Text, Is.EqualTo("Download removed"));
+            Assert.That(snackbar.Current.ActionLabel, Is.EqualTo("Undo"));
+            Assert.That(cut.FindAll("[data-testid=episode-ep-117] .trailing"), Is.Empty, "the ⬇ goes at once");
+        });
+
+        await snackbar.InvokeActionAsync(snackbar.Current!);
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Downloader.Undone, Is.EqualTo(new[] { episode.Id }));
+            Assert.That(snackbar.Current, Is.Null, "running the action dismisses the snackbar");
+            Assert.That(cut.Find("[data-testid=episode-ep-117] .trailing"), Is.Not.Null, "Undo brings the ⬇ back");
+        });
+    }
+
+    [Test]
+    public async Task Eviction_shows_the_snackbar_and_logs()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var episode = SampleData.PodcastEpisodes[2]; // Ep 116.
+        var record = DownloadStore.Seed(episode);
+        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        Downloader.RaiseEvicted(record);
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snackbar.Current!.Text, Is.EqualTo($"Freed space — removed {episode.Title}"));
+            var evicted = LoggedEvents.Of(logger).Single(e => e.Id == UiEvent.PodcastDownloadEvicted);
+            Assert.That(evicted.Message, Does.Contain(episode.Title), "the log names what went");
         });
     }
 

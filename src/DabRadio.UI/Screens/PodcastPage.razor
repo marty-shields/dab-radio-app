@@ -5,6 +5,7 @@
 @inject IStationPlayer Player
 @inject ISavedPodcastStore Saved
 @inject IEpisodeProgressStore Progress
+@inject IEpisodeDownloader Downloader
 @inject IPodcastSearchClient Search
 @inject NavigationManager Nav
 @inject ILogger<PodcastPage> Logger
@@ -90,8 +91,8 @@
 
     private void Stop() => Player.Stop();
 
-    /// <summary>Marks the playing episode watched — the store's replace drops any saved position — then re-reads
-    /// the flag, so the check disappears without a navigation.</summary>
+    /// <summary>Marks the playing episode watched — the store's replace drops any saved position — frees its
+    /// download at once, then re-reads the flag, so the check disappears without a navigation.</summary>
     private async Task MarkWatched()
     {
         if (Player.CurrentEpisode is not { } episode)
@@ -100,6 +101,7 @@
         }
 
         await Progress.MarkWatchedAsync(episode);
+        await Downloader.DeleteAsync(episode.Id);
         await RefreshWatchedAsync();
     }
 

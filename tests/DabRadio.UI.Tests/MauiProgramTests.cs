@@ -11,6 +11,16 @@ public class MauiProgramTests
             "Resolving the tracker runs its constructor, which starts the episode progress loop for the app's lifetime.");
 
     [Test]
+    public void Startup_RegistersTheEpisodeDownloaderUnderAppData() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("AddSingleton<IEpisodeDownloader>"),
+                "The tracker and the episode list resolve the downloader from the app's services.");
+            Assert.That(Source, Does.Contain("FileSystem.AppDataDirectory, \"downloads\""),
+                "Downloaded files live in the app data folder's downloads subfolder.");
+        });
+
+    [Test]
     public void Startup_RemovesTheLegacyLastEpisodePreference() =>
         Assert.Multiple(() =>
         {
