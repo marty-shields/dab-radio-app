@@ -2,50 +2,36 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using AndroidX.Media3.Session;
-using DabRadio.App.Logging;
-using DabRadio.Core.Services;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
+using Google.Common.Util.Concurrent;
+using Java.Lang;
+using Java.Util.Concurrent;
 
 namespace DabRadio.App.Services;
 
 /// <summary>
 /// Foreground service holding the <see cref="MediaSession"/>: Media3's notification manager renders the
 /// media notification from the session (station title, play/pause) and promotes this service to the
-/// foreground while the player is playing.
+/// foreground. After process death the session restores the last play target from the store, so a media
+/// button or controller can resume it.
 /// </summary>
-[Service(Exported = false, ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
+[Service(Exported = true, ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
+[IntentFilter(new[] { "androidx.media3.session.MediaSessionService" })]
 public sealed partial class PlaybackSessionService : MediaSessionService
 {
-    // The slot Media3's default provider uses, so its notification replaces ours once it promotes itself.
-    private const int NotificationId = 1001;
-    private const string ChannelId = "dabradio-playback";
-    private const string ToggleAction = "uk.martinshields.dabradio.debug.action.TOGGLE";
-
     private MediaSession? session;
     private bool destroyed;
 
-    public override void OnCreate()
-    {
-        base.OnCreate();
-        (GetSystemService(NotificationService) as NotificationManager)?
-            .CreateNotificationChannel(new NotificationChannel(ChannelId, "Playback", NotificationImportance.Low));
-    }
-
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
-        if (intent?.Action == ToggleAction)
+        EnsureSession();
+        if (session is null)
         {
-            Toggle();
+            // Every start this service receives is a foreground-service start (Media3's
+            // StartForegroundService or MediaButtonReceiver's); with no session nothing promotes it, and
+            // Android kills an unpromoted start after five seconds, so stop instead of sitting unpromoted.
+            StopSelf();
         }
 
-        EnsureSession();
-
-        // Android kills a service started with StartForegroundService that has not called
-        // startForeground within five seconds. Media3 only promotes from its notification manager,
-        // which can run before this service finishes starting; promoting here first satisfies the
-        // window, and Media3's own promotion later replaces this notification in the same slot.
-        PromoteForeground();
         return base.OnStartCommand(intent, flags, startId);
     }
 
@@ -73,13 +59,23 @@ public sealed partial class PlaybackSessionService : MediaSessionService
             return;
         }
 
-        var native = IPlatformApplication.Current?.Services?.GetService<Media3StationPlayer>()?.NativePlayer;
+        var services = IPlatformApplication.Current?.Services;
+        var player = services?.GetService<Media3StationPlayer>();
+        var store = services?.GetService<LastPlayTargetStore>();
+        if (player is null || store is null)
+        {
+            return;
+        }
+
+        var native = player.NativePlayer ?? player.RestoreLastTarget();
         if (native is null)
         {
             return;
         }
 
-        var built = new MediaSession.Builder(this, native).Build();
+        var builder = new MediaSession.Builder(this, native);
+        _ = builder.SetCallback(new ResumptionCallback(store, player));
+        var built = builder.Build();
         if (built is null)
         {
             return;
@@ -89,57 +85,64 @@ public sealed partial class PlaybackSessionService : MediaSessionService
         AddSession(built);
     }
 
-    private void PromoteForeground()
+    /// <summary>Answers the session's playback-resumption request with the persisted target: the item with
+    /// title metadata, from position 0 (a live stream keeps no position). With <c>isForPlayback</c> Media3
+    /// sets, prepares and plays it; without, System UI only reads the metadata. The playback path asks the
+    /// player for audio focus, since it never passes StartPlayback.</summary>
+    private sealed class ResumptionCallback : Java.Lang.Object, MediaSession.ICallback
     {
-        try
+        private readonly LastPlayTargetStore store;
+        private readonly Media3StationPlayer player;
+
+        public ResumptionCallback(LastPlayTargetStore store, Media3StationPlayer player)
         {
-            var player = IPlatformApplication.Current?.Services?.GetService<Media3StationPlayer>();
-            var title = player?.CurrentEpisode?.Title ?? player?.Current?.Name ?? "DAB Radio";
-            var toggle = PendingIntent.GetBroadcast(
-                this,
-                0,
-                new Intent(this, typeof(PlaybackSessionService)).SetAction(ToggleAction),
-                PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
-            var notification = new Notification.Builder(this, ChannelId)
-                .SetSmallIcon(Resource.Mipmap.appicon)
-                .SetContentTitle(title)
-                .SetContentIntent(toggle)
-                .SetOngoing(true)
-                .Build();
-            StartForeground(NotificationId, notification, ForegroundService.TypeMediaPlayback);
+            this.store = store;
+            this.player = player;
         }
-        catch (Exception e)
+
+        public IListenableFuture? OnPlaybackResumption(MediaSession? mediaSession, MediaSession.ControllerInfo? controller, bool isForPlayback)
         {
-            var logger = IPlatformApplication.Current?.Services?.GetService<ILogger<PlaybackSessionService>>() ?? NullLogger<PlaybackSessionService>.Instance;
-            Log.ForegroundPromotionFailed(logger, e.Message);
+            var target = store.Load();
+            var item = target switch
+            {
+                { Station: { } station } => Media3StationPlayer.BuildMediaItem(station.Name, station.StreamUrl),
+                { Episode: { } episode } => Media3StationPlayer.BuildMediaItem(episode.Title, target.EpisodePlaybackUrl ?? episode.EnclosureUrl),
+                _ => null,
+            };
+
+            if (item is null)
+            {
+                return new CompletedFuture(null);
+            }
+
+            if (isForPlayback)
+            {
+                player.RequestResumptionAudioFocus();
+            }
+
+            var items = new MediaSession.MediaItemsWithStartPosition(new[] { item }, 0, 0);
+            return new CompletedFuture(items);
         }
     }
 
-    private void Toggle()
+    /// <summary>A future already holding its result, so the resumption callback needs no executor; a null
+    /// result makes the future fail on get, which Media3 reports instead of starting playback.</summary>
+    private sealed class CompletedFuture : Java.Lang.Object, IListenableFuture
     {
-        var player = IPlatformApplication.Current?.Services?.GetService<Media3StationPlayer>();
-        if (player is null)
-        {
-            return;
-        }
+        private readonly Java.Lang.Object? result;
 
-        if (player.State is PlayerState.Playing or PlayerState.Buffering)
-        {
-            player.Stop();
-        }
-        else if (player.CurrentEpisode is { } episode)
-        {
-            player.Play(episode);
-        }
-        else if (player.Current is { } station)
-        {
-            player.Play(station);
-        }
-    }
+        public CompletedFuture(Java.Lang.Object? result) => this.result = result;
 
-    private static partial class Log
-    {
-        [LoggerMessage((int)AppEvent.ForegroundPromotionFailed, LogLevel.Error, "Foreground promotion failed: {Reason}")]
-        public static partial void ForegroundPromotionFailed(ILogger logger, string reason);
+        public bool IsCancelled => false;
+
+        public bool IsDone => true;
+
+        public bool Cancel(bool mayInterruptIfRunning) => false;
+
+        public Java.Lang.Object? Get() => result ?? throw new Java.Lang.UnsupportedOperationException("No last play target to resume");
+
+        public Java.Lang.Object? Get(long timeout, TimeUnit? unit) => Get();
+
+        public void AddListener(IRunnable runner, IExecutor executor) => executor.Execute(runner);
     }
 }

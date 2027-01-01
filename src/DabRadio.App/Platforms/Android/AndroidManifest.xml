@@ -7,6 +7,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:allowBackup="${allowBackup}" android:dataExtractionRules="@xml/${dataExtractionRules}" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" android:usesCleartextTraffic="true">
-        <service android:name="DabRadio.App.Services.PlaybackSessionService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <!-- The service itself is declared by its [Service]/[IntentFilter] attributes (the build emits it
+             under the type's JNI name); only MediaButtonReceiver, a library class with no attribute to
+             carry its declaration, is written here. -->
+        <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

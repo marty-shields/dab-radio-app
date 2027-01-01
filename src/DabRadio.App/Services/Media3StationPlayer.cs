@@ -20,6 +20,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 {
     private readonly IRadioBrowserClient client;
     private readonly IEpisodeDownloadStore downloads;
+    private readonly LastPlayTargetStore lastTarget;
     private readonly ILogger<Media3StationPlayer> logger;
     private readonly PlaybackStateMachine machine;
     private readonly object sync = new();
@@ -50,10 +51,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private long cachedPositionMs;
     private long cachedDurationMs;
 
-    public Media3StationPlayer(IRadioBrowserClient client, IEpisodeDownloadStore downloads, ILogger<Media3StationPlayer> logger)
+    public Media3StationPlayer(IRadioBrowserClient client, IEpisodeDownloadStore downloads, LastPlayTargetStore lastTarget, ILogger<Media3StationPlayer> logger)
     {
         this.client = client;
         this.downloads = downloads;
+        this.lastTarget = lastTarget;
         this.logger = logger;
         machine = new PlaybackStateMachine();
         machine.StateChanged += OnMachineStateChanged;
@@ -107,6 +109,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         Log.LogPlayRequested(logger);
         Current = station;
         CurrentEpisode = null;
+        lastTarget.Save(station);
         RequestPostNotificationsOnce();
         machine.BeginPlay();
         var cts = NewRetryCts();
@@ -118,6 +121,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         Log.LogPlayRequested(logger);
         Current = null;
         CurrentEpisode = episode;
+        lastTarget.Save(episode, null); // PlayEpisodeAsync replaces it with the resolved url once it has one.
         RequestPostNotificationsOnce();
         machine.BeginPlay();
         var cts = NewRetryCts();
@@ -359,6 +363,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private async Task PlayEpisodeAsync(PodcastEpisode episode, CancellationToken token)
     {
         var url = await downloads.ResolvePlaybackUrlAsync(episode); // Local-first: the file when downloaded, else the stream.
+        lastTarget.Save(episode, url); // Keep the resolved url so a session restored after process death plays local-first too.
         while (true)
         {
             var player = EnsurePlayer();
@@ -414,13 +419,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
     private void StartPlayback(IExoPlayer player, string title, string url)
     {
-        var uri = ToUri(url);
-        using var metadataBuilder = new MediaMetadata.Builder();
-        metadataBuilder.SetTitle(title);
-        using var itemBuilder = new MediaItem.Builder();
-        _ = itemBuilder.SetUri(uri);
-        _ = itemBuilder.SetMediaMetadata(metadataBuilder.Build());
-        using var item = itemBuilder.Build();
+        using var item = BuildMediaItem(title, url);
         if (item is null)
         {
             return;
@@ -434,6 +433,61 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         StartService();
     }
 
+    /// <summary>The MediaItem playback and the session's resumption both present: title metadata over the
+    /// resolved url. The caller owns and disposes the result.</summary>
+    internal static MediaItem? BuildMediaItem(string title, string url)
+    {
+        using var metadataBuilder = new MediaMetadata.Builder();
+        metadataBuilder.SetTitle(title);
+        using var itemBuilder = new MediaItem.Builder();
+        _ = itemBuilder.SetUri(ToUri(url));
+        _ = itemBuilder.SetMediaMetadata(metadataBuilder.Build());
+        return itemBuilder.Build();
+    }
+
+    /// <summary>Loads the last play target onto the player paused — MediaItem set, never prepared, no audio
+    /// focus and no service start — so a session recreated after process death has something to show and a
+    /// media button can resume it. Null when nothing is saved or the player can't be built.</summary>
+    internal IExoPlayer? RestoreLastTarget()
+    {
+        var target = lastTarget.Load();
+        if (target is null)
+        {
+            return null;
+        }
+
+        var player = EnsurePlayer();
+        if (player is null)
+        {
+            return null;
+        }
+
+        MediaItem? item;
+        if (target.Station is { } station)
+        {
+            Current = station;
+            CurrentEpisode = null;
+            item = BuildMediaItem(station.Name, station.StreamUrl);
+        }
+        else if (target.Episode is { } episode)
+        {
+            Current = null;
+            CurrentEpisode = episode;
+            item = BuildMediaItem(episode.Title, target.EpisodePlaybackUrl ?? episode.EnclosureUrl);
+        }
+        else
+        {
+            return null;
+        }
+
+        if (item is not null)
+        {
+            player.SetMediaItem(item);
+        }
+
+        return player;
+    }
+
     /// <summary>An episode plays from its downloaded file or from the stream; Media3 takes a file as a file://
     /// uri and a stream by its http(s) uri. The bindings annotate both calls nullable, but Java's parse and
     /// fromFile never return null for a non-null input.</summary>
@@ -441,6 +495,10 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             ? global::Android.Net.Uri.Parse(url)!
             : global::Android.Net.Uri.FromFile(new Java.IO.File(url))!;
+
+    /// <summary>The session's resumption plays through the session itself and never passes StartPlayback,
+    /// so it asks for audio focus on the resumption callback's behalf.</summary>
+    internal void RequestResumptionAudioFocus() => RequestAudioFocus();
 
     private void RequestAudioFocus()
     {

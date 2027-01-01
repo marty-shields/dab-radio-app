@@ -29,4 +29,9 @@ public class MauiProgramTests
             Assert.That(Source, Does.Contain("Preferences.Remove(LegacyLastEpisodeKey)"),
                 "Upgraded devices keep the stale key; startup removes it.");
         });
+
+    [Test]
+    public void Startup_RegistersTheLastPlayTargetStore() =>
+        Assert.That(Source, Does.Contain("AddSingleton<LastPlayTargetStore>()"),
+            "The session service resolves the store from the app's services; without the registration resumption after process death silently finds no store.");
 }

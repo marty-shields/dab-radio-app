@@ -3,8 +3,8 @@ using System.Xml.Linq;
 namespace DabRadio.UI.Tests;
 
 /// <summary>
-/// The Android manifest declares only what the scaffold needs. Playback's permissions (and any media or foreground-service
-/// permissions) arrive with the playback task, not the scaffold.
+/// The Android manifest declares what the app needs beyond the MAUI defaults: playback's permissions and the
+/// MediaButtonReceiver the media session's resumption path receives hardware media buttons through.
 /// </summary>
 public class AndroidManifestTests
 {
@@ -24,6 +24,22 @@ public class AndroidManifestTests
             Assert.That(perms, Has.Member("android.permission.INTERNET"));
             Assert.That(perms, Has.Member("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"));
             Assert.That(perms, Has.Member("android.permission.POST_NOTIFICATIONS"));
+        });
+    }
+
+    [Test]
+    public void MediaButtonReceiver_Is_Declared()
+    {
+        var manifest = XDocument.Parse(RepoFiles.Read("src", "DabRadio.App", "Platforms", "Android", "AndroidManifest.xml"));
+        var receiver = manifest.Root!.Element("application")!.Elements("receiver")
+            .Single(e => (string?)e.Attribute(Android + "name") == "androidx.media3.session.MediaButtonReceiver");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)receiver.Attribute(Android + "exported"), Is.EqualTo("true"));
+            Assert.That(receiver.Elements("intent-filter").Elements("action")
+                    .Select(action => (string?)action.Attribute(Android + "name")),
+                Has.Member("android.intent.action.MEDIA_BUTTON"));
         });
     }
 
