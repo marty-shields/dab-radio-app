@@ -4,6 +4,7 @@ using DabRadio.Core.Services;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories;
 using DabRadio.UI.Stories.Samples;
+using Shields.UI.Components.Lists;
 using Shields.UI.Theme;
 
 namespace DabRadio.UI.Tests.Stories;
@@ -45,7 +46,8 @@ public static class ScreenStates
         new("Screens/PodcastSearch", "Zero matches", c => PodcastSearch(c, [], "zzz")),
         new("Screens/PodcastSearch", "Load failed", c => PodcastSearch(c, [], "software", failed: true)),
 
-        new("Screens/PodcastEpisodes", "Loaded", c => PodcastEpisodes(c, SampleData.PodcastShows[0], SampleData.PodcastEpisodes)),
+        new("Screens/PodcastEpisodes", "Loaded", c => PodcastEpisodeStates(c, open: false)),
+        new("Screens/PodcastEpisodes", "Swiped", c => PodcastEpisodeStates(c, open: true)),
         new("Screens/PodcastEpisodes", "Load failed", c => PodcastEpisodes(c, SampleData.PodcastShows[0], [], failed: true)),
 
         new("Screens/Settings", "System", c => Settings(c, ThemePreference.System)),
@@ -139,6 +141,36 @@ public static class ScreenStates
             .Add(x => x.OnBack, () => { })
             .Add(x => x.OnRetry, () => { })
             .Add(x => x.OnPick, (PodcastEpisode _) => { })).FindAll("*");
+
+    /// <summary>The six row states at rest, as the story shows them; <paramref name="open"/> opens every row the
+    /// way a drag would, so the swiped state's markup is what the test checks.</summary>
+    private static IReadOnlyList<IElement> PodcastEpisodeStates(BunitContext context, bool open)
+    {
+        var cut = context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, SampleData.PodcastStateShow)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodeStates)
+            .Add(x => x.Progress, SampleData.PodcastEpisodeStateProgress)
+            .Add(x => x.Downloads, SampleData.PodcastEpisodeStateDownloads)
+            .Add(x => x.DownloadingId, "ep-118")
+            .Add(x => x.Percent, 42)
+            .Add(x => x.QueuedIds, new[] { "ep-119" })
+            .Add(x => x.OnBack, () => { })
+            .Add(x => x.OnRetry, () => { })
+            .Add(x => x.OnPick, (PodcastEpisode _) => { })
+            .Add(x => x.OnDownload, (PodcastEpisode _) => { })
+            .Add(x => x.OnCancel, (string _) => { })
+            .Add(x => x.OnRemove, (string _) => { }));
+
+        if (open)
+        {
+            foreach (var row in cut.FindComponents<ListRow>())
+            {
+                cut.InvokeAsync(() => row.Instance.SetOpenAsync(true)).GetAwaiter().GetResult();
+            }
+        }
+
+        return cut.FindAll("*");
+    }
 
     private static IReadOnlyList<IElement> Settings(BunitContext context, ThemePreference theme) =>
         context.Render<SettingsView>(p => p

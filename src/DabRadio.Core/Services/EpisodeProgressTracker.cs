@@ -5,9 +5,10 @@ using Microsoft.Extensions.Logging;
 namespace DabRadio.Core.Services;
 
 /// <summary>
-/// Saves the playing episode's position on a loop and marks it watched once it reaches its end; the loop runs for
-/// the app's lifetime and <see cref="Dispose"/> stops it. A failed tick never stops the loop: it logs and the next
-/// tick runs; a store failure logs inside the store and behaves as "no data".
+/// Saves the playing episode's position on a loop and marks it watched once it reaches its end, which deletes the
+/// episode's download at once; the loop runs for the app's lifetime and <see cref="Dispose"/> stops it. A failed
+/// tick never stops the loop: it logs and the next tick runs; a store failure logs inside the store and behaves as
+/// "no data".
 /// </summary>
 public sealed partial class EpisodeProgressTracker : IDisposable
 {
@@ -16,27 +17,29 @@ public sealed partial class EpisodeProgressTracker : IDisposable
 
     private readonly IStationPlayer player;
     private readonly IEpisodeProgressStore store;
+    private readonly IEpisodeDownloader downloader;
     private readonly ILogger<EpisodeProgressTracker> logger;
     private readonly TimeSpan interval;
     private readonly CancellationTokenSource cancellation = new();
 
-    public EpisodeProgressTracker(IStationPlayer player, IEpisodeProgressStore store, ILogger<EpisodeProgressTracker> logger)
-        : this(player, store, logger, Interval)
+    public EpisodeProgressTracker(IStationPlayer player, IEpisodeProgressStore store, IEpisodeDownloader downloader, ILogger<EpisodeProgressTracker> logger)
+        : this(player, store, downloader, logger, Interval)
     {
     }
 
     /// <param name="interval">How often the loop ticks; the app uses <see cref="Interval"/>, tests use a short one.</param>
-    internal EpisodeProgressTracker(IStationPlayer player, IEpisodeProgressStore store, ILogger<EpisodeProgressTracker> logger, TimeSpan interval)
+    internal EpisodeProgressTracker(IStationPlayer player, IEpisodeProgressStore store, IEpisodeDownloader downloader, ILogger<EpisodeProgressTracker> logger, TimeSpan interval)
     {
         this.player = player;
         this.store = store;
+        this.downloader = downloader;
         this.logger = logger;
         this.interval = interval;
         _ = Task.Run(() => RunAsync(cancellation.Token));
     }
 
-    /// <summary>One pass of the loop: the playing episode is saved, or marked watched at its end; nothing happens
-    /// when no episode plays — no save, no flush, no watch.</summary>
+    /// <summary>One pass of the loop: the playing episode is saved, or marked watched at its end — and its download
+    /// deleted; nothing happens when no episode plays — no save, no flush, no watch.</summary>
     public async Task TickAsync()
     {
         if (player.State != PlayerState.Playing || player.CurrentEpisode is not { } episode)
@@ -49,6 +52,7 @@ public sealed partial class EpisodeProgressTracker : IDisposable
         if (duration is { } length && EpisodeProgress.IsComplete(position.TotalSeconds, length.TotalSeconds))
         {
             await store.MarkWatchedAsync(episode);
+            await downloader.DeleteAsync(episode.Id); // Watching frees the download at once; watched and downloaded never coexist.
             Log.MarkedWatched(logger, episode.Id);
         }
         else if (position > TimeSpan.Zero)

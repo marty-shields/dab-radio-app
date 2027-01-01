@@ -29,6 +29,11 @@ public static class MauiProgram
         builder.Services.AddCore(
             Path.Combine(FileSystem.AppDataDirectory, "stations.json"),
             Path.Combine(FileSystem.AppDataDirectory, "dab-radio.db3"));
+        builder.Services.AddSingleton<IEpisodeDownloader>(sp => new EpisodeDownloader(
+            Path.Combine(FileSystem.AppDataDirectory, "downloads"),
+            sp.GetRequiredService<IEpisodeDownloadStore>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<EpisodeDownloader>>()));
         builder.Services.AddUi();
         builder.Services.AddSingleton<ILastStationStore, PreferencesLastStationStore>();
         builder.Services.AddSingleton<Media3StationPlayer>();

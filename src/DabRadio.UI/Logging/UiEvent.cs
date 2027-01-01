@@ -26,4 +26,13 @@ internal enum UiEvent
 
     /// <summary><see cref="Screens.PodcastPage"/>: the show of the playing episode could not be looked up to save it.</summary>
     PodcastShowSaveFailed = 2303,
+
+    /// <summary><see cref="Screens.PodcastEpisodesPage"/>: an episode's download failed and the "Download failed" snackbar showed; the reason.</summary>
+    PodcastDownloadFailed = 2304,
+
+    /// <summary><see cref="Screens.PodcastEpisodesPage"/>: an episode is at or above the size cap, refused with the "Episode too large to download" snackbar.</summary>
+    PodcastEpisodeTooLarge = 2305,
+
+    /// <summary><see cref="Screens.PodcastEpisodesPage"/>: the cap's eviction removed a download and its snackbar showed; the removed episode's title.</summary>
+    PodcastDownloadEvicted = 2306,
 }

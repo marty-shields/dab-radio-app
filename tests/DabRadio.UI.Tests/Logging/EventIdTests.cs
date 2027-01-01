@@ -28,6 +28,9 @@ public partial class EventIdTests
             [UiEvent.PodcastsSearchFailed] = 2301,
             [UiEvent.PodcastEpisodesLoadFailed] = 2302,
             [UiEvent.PodcastShowSaveFailed] = 2303,
+            [UiEvent.PodcastDownloadFailed] = 2304,
+            [UiEvent.PodcastEpisodeTooLarge] = 2305,
+            [UiEvent.PodcastDownloadEvicted] = 2306,
         }));
 
     [Test]

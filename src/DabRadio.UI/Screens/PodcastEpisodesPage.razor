@@ -1,4 +1,5 @@
 @page "/podcasts/episodes/{ShowId}"
+@implements IDisposable
 @using DabRadio.Core.Data
 @using DabRadio.UI.Logging
 @inject ISavedPodcastStore Saved
@@ -6,12 +7,17 @@
 @inject IPodcastFeedClient Feed
 @inject IStationPlayer Player
 @inject IEpisodeProgressStore Progress
+@inject IEpisodeDownloader Downloader
+@inject IEpisodeDownloadStore DownloadStore
 @inject SnackbarService Snackbar
 @inject NavigationManager Nav
 @inject ILogger<PodcastEpisodesPage> Logger
 
 <PodcastEpisodesView Show="@show" Episodes="@episodes" Progress="@progress" Loading="@loading" Failed="@failed"
-                     OnRetry="@LoadAsync" OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick" />
+                     DownloadingId="@Downloader.ActiveId" Percent="@Downloader.Percent" QueuedIds="@Downloader.QueuedIds"
+                     Downloads="@downloads"
+                     OnRetry="@LoadAsync" OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick"
+                     OnDownload="@Download" OnCancel="@Cancel" OnRemove="@Remove" />
 
 @code {
     /// <summary>The show the route names; the framework binds it from the URL.</summary>
@@ -21,15 +27,29 @@
     private PodcastShow? show;
     private IReadOnlyList<PodcastEpisode> episodes = [];
     private IReadOnlyList<EpisodeProgressRecord> progress = [];
+    private IReadOnlyList<EpisodeDownloadRecord> downloads = [];
     private bool loading = true;
     private bool failed;
+    private bool disposed;
     private IReadOnlyList<PodcastShow> saved = [];
 
     protected override async Task OnInitializedAsync()
     {
         saved = await Saved.GetSavedAsync();
         await LoadAsync();
+        downloads = await DownloadStore.AllAsync();
+        Downloader.StateChanged += OnDownloaderStateChanged;
+        Downloader.Evicted += OnDownloadEvicted;
     }
+
+    public void Dispose()
+    {
+        disposed = true;
+        Downloader.StateChanged -= OnDownloaderStateChanged;
+        Downloader.Evicted -= OnDownloadEvicted;
+    }
+
+    void IDisposable.Dispose() => Dispose();
 
     /// <summary>Resolves the show — the saved record when it is saved, else an iTunes lookup — then fetches its feed.</summary>
     private async Task LoadAsync()
@@ -77,6 +97,7 @@
             if (resume.DurationSeconds > 0 && resume.PositionSeconds >= resume.DurationSeconds)
             {
                 await Progress.MarkWatchedAsync(episode);
+                await Downloader.DeleteAsync(episode.Id); // Watching frees the download at once.
                 Snackbar.Show($"{episode.Title} is past its end — marked watched");
                 Player.Play(episode);
             }
@@ -94,9 +115,98 @@
         Nav.NavigateTo("/podcasts");
     }
 
+    /// <summary>Downloads the episode: a too-large one is refused with a snackbar, a failure with "Download failed",
+    /// and a completed one re-reads the records, so the row's ⬇ follows without a navigation — the downloader's state
+    /// events only re-render, the percent and the downloading row riding the parameters.</summary>
+    private async Task Download(PodcastEpisode episode)
+    {
+        var result = await Downloader.DownloadAsync(episode);
+        if (result is EpisodeDownloadResult.TooLarge)
+        {
+            Log.TooLarge(Logger);
+            Snackbar.Show("Episode too large to download");
+        }
+        else if (result is ReadFailed failure)
+        {
+            Log.DownloadFailed(Logger, failure.Reason ?? "Unknown error");
+            Snackbar.Show("Download failed");
+        }
+        else
+        {
+            await RefreshDownloadsAsync();
+        }
+    }
+
+    /// <summary>Cancels the episode's download — the active one or a queued one — and deletes its partial file.</summary>
+    private Task Cancel(string episodeId) => Downloader.CancelAsync(episodeId);
+
+    /// <summary>Removes the episode's download: the ⬇ goes at once and Undo within the snackbar's window restores
+    /// it; after the window the file is deleted for good.</summary>
+    private async Task Remove(string episodeId)
+    {
+        await Downloader.RemoveAsync(episodeId);
+        await RefreshDownloadsAsync();
+        Snackbar.Show("Download removed", "Undo", async () =>
+        {
+            await Downloader.UndoRemoveAsync(episodeId);
+            await InvokeAsync(RefreshDownloadsAsync); // The snackbar runs the action on its caller's thread; the page renders on its own.
+        });
+    }
+
+    private void OnDownloaderStateChanged() => InvokeAsync(RerenderAsync);
+
+    /// <summary>Re-renders on a downloader state change — the percent, the downloading row and the queue ride the
+    /// parameters — without re-reading the records: they change only where something re-reads them, a completion in
+    /// <see cref="Download"/>, an eviction in <see cref="EvictedAsync"/>, a remove or an undo in their own handlers.</summary>
+    private async Task RerenderAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        StateHasChanged();
+    }
+
+    private void OnDownloadEvicted(EpisodeDownloadRecord record) => InvokeAsync(() => EvictedAsync(record));
+
+    private async Task EvictedAsync(EpisodeDownloadRecord record)
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        downloads = await DownloadStore.AllAsync();
+        Log.Evicted(Logger, record.Title);
+        Snackbar.Show($"Freed space — removed {record.Title}");
+        StateHasChanged();
+    }
+
+    /// <summary>Re-reads the download records and re-renders, so a row's ⬇ follows a remove, an undo, a completion or an eviction.</summary>
+    private async Task RefreshDownloadsAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        downloads = await DownloadStore.AllAsync();
+        StateHasChanged();
+    }
+
     private static partial class Log
     {
         [LoggerMessage((int)UiEvent.PodcastEpisodesLoadFailed, LogLevel.Warning, "The show's episodes failed to load: {Reason}")]
         public static partial void LoadFailed(ILogger logger, string reason);
+
+        [LoggerMessage((int)UiEvent.PodcastDownloadFailed, LogLevel.Warning, "An episode's download failed: {Reason}")]
+        public static partial void DownloadFailed(ILogger logger, string reason);
+
+        [LoggerMessage((int)UiEvent.PodcastEpisodeTooLarge, LogLevel.Information, "An episode is at or above the size cap; the download was refused")]
+        public static partial void TooLarge(ILogger logger);
+
+        [LoggerMessage((int)UiEvent.PodcastDownloadEvicted, LogLevel.Information, "Freed space — removed {Title}")]
+        public static partial void Evicted(ILogger logger, string title);
     }
 }

@@ -23,6 +23,7 @@ public class EpisodeProgressTrackerTests
 
     private FakeStationPlayer player = null!;
     private RecordingStore store = null!;
+    private FakeEpisodeDownloader downloader = null!;
     private FakeLogger<EpisodeProgressTracker> logger = null!;
     private EpisodeProgressTracker tracker = null!;
 
@@ -31,8 +32,9 @@ public class EpisodeProgressTrackerTests
     {
         player = new FakeStationPlayer();
         store = new RecordingStore();
+        downloader = new FakeEpisodeDownloader();
         logger = new FakeLogger<EpisodeProgressTracker>();
-        tracker = new EpisodeProgressTracker(player, store, logger);
+        tracker = new EpisodeProgressTracker(player, store, downloader, logger);
     }
 
     [TearDown]
@@ -52,6 +54,7 @@ public class EpisodeProgressTrackerTests
         {
             Assert.That(store.Saved, Is.EqualTo(new[] { (Episode, TimeSpan.FromSeconds(2160), TimeSpan.FromSeconds(2880)) }));
             Assert.That(store.MarkedWatched, Is.Empty);
+            Assert.That(downloader.Deleted, Is.Empty, "saving progress does not touch a download");
             Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Is.EqualTo(new[] { CoreEvent.EpisodeProgressSaved }));
         });
     }
@@ -71,6 +74,23 @@ public class EpisodeProgressTrackerTests
             Assert.That(store.MarkedWatched, Is.EqualTo(new[] { Episode.Id }));
             Assert.That(store.Saved, Is.Empty, "a completed episode is watched, not saved");
             Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Is.EqualTo(new[] { CoreEvent.EpisodeProgressMarkedWatched }));
+        });
+    }
+
+    [Test]
+    public async Task watched_deletes_download()
+    {
+        player.State = PlayerState.Playing;
+        player.CurrentEpisode = Episode;
+        player.Position = TimeSpan.FromSeconds(2880); // At the end of the 48-minute episode.
+        player.Duration = TimeSpan.FromSeconds(2880);
+
+        await tracker.TickAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.MarkedWatched, Is.EqualTo(new[] { Episode.Id }));
+            Assert.That(downloader.Deleted, Is.EqualTo(new[] { Episode.Id }), "watching an episode frees its downloaded file at once");
         });
     }
 
@@ -133,7 +153,7 @@ public class EpisodeProgressTrackerTests
         var loopPlayer = new FakeStationPlayer { State = PlayerState.Playing, CurrentEpisode = Episode, Position = TimeSpan.FromSeconds(2160), Duration = TimeSpan.FromSeconds(2880) };
         var loopStore = new RecordingStore();
         var loopLogger = new FakeLogger<EpisodeProgressTracker>();
-        using var fast = new EpisodeProgressTracker(loopPlayer, loopStore, loopLogger, TimeSpan.FromMilliseconds(20));
+        using var fast = new EpisodeProgressTracker(loopPlayer, loopStore, new FakeEpisodeDownloader(), loopLogger, TimeSpan.FromMilliseconds(20));
 
         Assert.That(await WaitForAsync(() => loopStore.Saved.Count >= 2), Is.True, "the timer calls TickAsync on its own");
 
@@ -150,7 +170,7 @@ public class EpisodeProgressTrackerTests
         var loopPlayer = new FakeStationPlayer { State = PlayerState.Playing, CurrentEpisode = Episode, Position = TimeSpan.FromSeconds(2160), Duration = TimeSpan.FromSeconds(2880) };
         var failing = new FailingOnceStore();
         var loopLogger = new FakeLogger<EpisodeProgressTracker>();
-        using var fast = new EpisodeProgressTracker(loopPlayer, failing, loopLogger, TimeSpan.FromMilliseconds(20));
+        using var fast = new EpisodeProgressTracker(loopPlayer, failing, new FakeEpisodeDownloader(), loopLogger, TimeSpan.FromMilliseconds(20));
 
         Assert.That(await WaitForAsync(() => failing.Saved.Count == 1), Is.True, "the loop keeps ticking after a failed tick");
 
@@ -201,6 +221,46 @@ public class EpisodeProgressTrackerTests
         public Task<PodcastEpisode?> LastInProgressAsync() => Task.FromResult<PodcastEpisode?>(null);
 
         public Task<IReadOnlyList<EpisodeProgressRecord>> AllAsync() => Task.FromResult<IReadOnlyList<EpisodeProgressRecord>>([]);
+    }
+
+    /// <summary>A downloader that records what the tracker asked it to delete; everything else stays empty, the
+    /// tracker never calls it.</summary>
+    private sealed class FakeEpisodeDownloader : IEpisodeDownloader
+    {
+        public List<string> Deleted { get; } = [];
+
+        public string? ActiveId => null;
+
+        public int? Percent => null;
+
+        public IReadOnlyList<string> QueuedIds => [];
+
+        public event Action? StateChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public event Action<EpisodeDownloadRecord>? Evicted
+        {
+            add { }
+            remove { }
+        }
+
+        public Task<ReadResult<EpisodeDownloadResult>> DownloadAsync(PodcastEpisode episode) =>
+            Task.FromResult(new ReadResult<EpisodeDownloadResult>(EpisodeDownloadResult.Completed));
+
+        public Task CancelAsync(string episodeId) => Task.CompletedTask;
+
+        public Task RemoveAsync(string episodeId) => Task.CompletedTask;
+
+        public Task UndoRemoveAsync(string episodeId) => Task.CompletedTask;
+
+        public Task DeleteAsync(string episodeId)
+        {
+            Deleted.Add(episodeId);
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>A store whose first save throws, as a released player might; later saves record normally.</summary>

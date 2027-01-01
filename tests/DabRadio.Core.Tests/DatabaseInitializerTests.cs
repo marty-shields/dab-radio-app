@@ -21,7 +21,7 @@ public class DatabaseInitializerTests
     public void TearDown() => Directory.Delete(folder, recursive: true);
 
     [Test]
-    public async Task InitializeAsync_creates_all_three_tables_and_stamps_version_on_fresh_db()
+    public async Task InitializeAsync_creates_all_tables_and_stamps_version_on_fresh_db()
     {
         var connection = new SQLiteAsyncConnection(path);
         var initializer = new DatabaseInitializer(connection);
@@ -32,6 +32,7 @@ public class DatabaseInitializerTests
         var episodeExists = await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='EpisodeProgressRecord'");
         var stationExists = await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='SavedStationRecord'");
         var showExists = await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='SavedPodcastShowRecord'");
+        var downloadExists = await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='EpisodeDownloadRecord'");
 
         Assert.Multiple(() =>
         {
@@ -39,11 +40,12 @@ public class DatabaseInitializerTests
             Assert.That(episodeExists, Is.EqualTo(1));
             Assert.That(stationExists, Is.EqualTo(1));
             Assert.That(showExists, Is.EqualTo(1));
+            Assert.That(downloadExists, Is.EqualTo(1));
         });
     }
 
     [Test]
-    public async Task InitializeAsync_adds_missing_favourites_tables_to_existing_v1_db()
+    public async Task InitializeAsync_adds_missing_tables_to_existing_v1_db()
     {
         var connection = new SQLiteAsyncConnection(path);
         // Simulate an old v1 DB that only has EpisodeProgressRecord
@@ -56,12 +58,14 @@ public class DatabaseInitializerTests
         var version = await connection.ExecuteScalarAsync<int>("PRAGMA user_version");
         var stationExists = await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='SavedStationRecord'");
         var showExists = await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='SavedPodcastShowRecord'");
+        var downloadExists = await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='EpisodeDownloadRecord'");
 
         Assert.Multiple(() =>
         {
             Assert.That(version, Is.EqualTo(DatabaseInitializer.CurrentVersion));
             Assert.That(stationExists, Is.EqualTo(1));
             Assert.That(showExists, Is.EqualTo(1));
+            Assert.That(downloadExists, Is.EqualTo(1));
         });
     }
 

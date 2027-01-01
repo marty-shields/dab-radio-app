@@ -5,12 +5,14 @@ using Microsoft.Extensions.Logging;
 
 namespace DabRadio.Core;
 
-/// <summary>Registers Core's services. The host also registers logging, an <see cref="IAppVersion"/>, an <see cref="ILastStationStore"/> and an <see cref="IStationPlayer"/>.</summary>
+/// <summary>Registers Core's services. The host also registers logging, an <see cref="IAppVersion"/>, an
+/// <see cref="ILastStationStore"/>, an <see cref="IStationPlayer"/> and an <see cref="IEpisodeDownloader"/>.</summary>
 public static class CoreServiceCollectionExtensions
 {
-    /// <summary>Registers the station list client and its cache, the saved station and podcast stores, and the episode
-    /// progress store and tracker; <paramref name="stationCachePath"/> is where the cached list is kept,
-    /// <paramref name="databasePath"/> the database holding the progress, saved station and saved podcast tables.</summary>
+    /// <summary>Registers the station list client and its cache, the saved station and podcast stores, the episode
+    /// progress store and tracker, and the episode download store; <paramref name="stationCachePath"/> is where the
+    /// cached list is kept, <paramref name="databasePath"/> the database holding the progress, saved station, saved
+    /// podcast and download tables.</summary>
     public static IServiceCollection AddCore(this IServiceCollection services, string stationCachePath, string databasePath)
     {
         services
@@ -26,6 +28,7 @@ public static class CoreServiceCollectionExtensions
             .AddSingleton<IPodcastFeedClient, RssPodcastFeedClient>()
             .AddSingleton<DatabaseGate>()
             .AddSingleton<IEpisodeProgressStore>(sp => EpisodeProgressStore.Create(sp, databasePath))
+            .AddSingleton<IEpisodeDownloadStore>(sp => EpisodeDownloadStore.Create(sp, databasePath))
             .AddSingleton<ISavedStationStore>(sp => SavedStationStore.Create(sp, databasePath))
             .AddSingleton<ISavedPodcastStore>(sp => SavedPodcastStore.Create(sp, databasePath))
             .AddSingleton<EpisodeProgressTracker>();

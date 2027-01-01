@@ -145,6 +145,7 @@ public class PodcastPageTests : ComponentTestBase
         {
             Assert.That(Progress.MarkedWatched, Is.EqualTo(new[] { Episode.Id }));
             Assert.That(Progress.Rows.Single().PositionSeconds, Is.EqualTo(0), "marking watched drops any saved place");
+            Assert.That(Downloader.Deleted, Is.EqualTo(new[] { Episode.Id }), "watching frees the episode's download at once");
             Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, "the check disappears where it stood, no navigation");
             Assert.That(cut.Find("[data-testid=now-playing]"), Is.Not.Null);
         });

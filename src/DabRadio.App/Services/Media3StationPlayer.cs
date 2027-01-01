@@ -12,12 +12,14 @@ namespace DabRadio.App.Services;
 
 /// <summary>
 /// <see cref="IStationPlayer"/> on Media3 ExoPlayer: one player app-wide, so starting an episode stops the
-/// radio and vice versa. It resolves the stream URL per station play, plays the url with audio focus, and
-/// retries resolve or playback failures every five seconds for up to a minute before showing the error.
+/// radio and vice versa. It resolves the stream URL per station play and plays episodes local-first — their
+/// downloaded file when one exists, else the enclosure — with audio focus, and retries resolve or playback
+/// failures every five seconds for up to a minute before showing the error.
 /// </summary>
 public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 {
     private readonly IRadioBrowserClient client;
+    private readonly IEpisodeDownloadStore downloads;
     private readonly ILogger<Media3StationPlayer> logger;
     private readonly PlaybackStateMachine machine;
     private readonly object sync = new();
@@ -48,9 +50,10 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private long cachedPositionMs;
     private long cachedDurationMs;
 
-    public Media3StationPlayer(IRadioBrowserClient client, ILogger<Media3StationPlayer> logger)
+    public Media3StationPlayer(IRadioBrowserClient client, IEpisodeDownloadStore downloads, ILogger<Media3StationPlayer> logger)
     {
         this.client = client;
+        this.downloads = downloads;
         this.logger = logger;
         machine = new PlaybackStateMachine();
         machine.StateChanged += OnMachineStateChanged;
@@ -330,7 +333,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         await PlayAsync(station, token);
     }
 
-    /// <summary>An episode needs no resolve: its enclosure url is the stream, so a retry only waits out the delay, then presents it again.</summary>
+    /// <summary>An episode's stream url — its downloaded file when one exists, else the enclosure — is resolved
+    /// once, so a retry only waits out the delay, then presents it again.</summary>
     private async Task RetryEpisodeAsync(PodcastEpisode episode, TimeSpan delay, CancellationToken token)
     {
         try
@@ -352,12 +356,13 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
     private async Task PlayEpisodeAsync(PodcastEpisode episode, CancellationToken token)
     {
+        var url = await downloads.ResolvePlaybackUrlAsync(episode); // Local-first: the file when downloaded, else the stream.
         while (true)
         {
             var player = EnsurePlayer();
             if (player is not null)
             {
-                StartPlayback(player, episode.Title, episode.EnclosureUrl);
+                StartPlayback(player, episode.Title, url);
                 return;
             }
 
@@ -407,10 +412,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
     private void StartPlayback(IExoPlayer player, string title, string url)
     {
+        var uri = ToUri(url);
         using var metadataBuilder = new MediaMetadata.Builder();
         metadataBuilder.SetTitle(title);
         using var itemBuilder = new MediaItem.Builder();
-        _ = itemBuilder.SetUri(global::Android.Net.Uri.Parse(url));
+        _ = itemBuilder.SetUri(uri);
         _ = itemBuilder.SetMediaMetadata(metadataBuilder.Build());
         using var item = itemBuilder.Build();
         if (item is null)
@@ -425,6 +431,14 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         RequestAudioFocus();
         StartService();
     }
+
+    /// <summary>An episode plays from its downloaded file or from the stream; Media3 takes a file as a file://
+    /// uri and a stream by its http(s) uri. The bindings annotate both calls nullable, but Java's parse and
+    /// fromFile never return null for a non-null input.</summary>
+    private static global::Android.Net.Uri ToUri(string url) =>
+        url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            ? global::Android.Net.Uri.Parse(url)!
+            : global::Android.Net.Uri.FromFile(new Java.IO.File(url))!;
 
     private void RequestAudioFocus()
     {

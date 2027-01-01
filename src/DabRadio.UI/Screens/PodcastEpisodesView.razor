@@ -1,5 +1,8 @@
 @using DabRadio.Core.Data
 <AppScreen Title="@(Show?.Name ?? "")" OnBack="OnBack">
+    <Status>
+        <Snackbar />
+    </Status>
     <ChildContent>
     <div class="podcast-episodes">
         @if (Show is { } show)
@@ -33,14 +36,14 @@
                 @foreach (var episode in Episodes)
                 {
                     var saved = Progress.FirstOrDefault(p => p.Id == episode.Id);
-                    var aside = saved switch
-                    {
-                        { Watched: true } => null,
-                        { PositionSeconds: > 0 } => RemainingText(saved),
-                        _ => episode.DurationText,
-                    };
-                    <ListRow Text="@episode.Title" Detail="@episode.PublishedText" Aside="@aside"
-                             Trailing="@(saved is { Watched: true } ? WatchedBadge : null)"
+                    var downloading = DownloadingId == episode.Id;
+                    var queued = QueuedIds.Contains(episode.Id);
+                    var watched = saved is { Watched: true };
+                    var downloaded = !downloading && !queued && Downloads.Any(d => d.Id == episode.Id);
+                    var aside = saved is { Watched: false, PositionSeconds: > 0 } ? RemainingText(saved) : null;
+                    <ListRow Text="@episode.Title" Detail="@DetailText(episode, downloading, queued)" Aside="@aside"
+                             Trailing="@TrailingMark(downloading, queued, watched, downloaded)"
+                             SwipeActions="@ActionsFor(episode, downloaded, downloading, queued)"
                              TestId="@($"episode-{episode.Id}")" OnClick="() => OnPick.InvokeAsync(episode)" />
                 }
             </div>
@@ -70,6 +73,22 @@
     [Parameter]
     public bool Failed { get; set; }
 
+    /// <summary>The episode downloading now, as the downloader's active id; its row's detail shows "Downloading".</summary>
+    [Parameter]
+    public string? DownloadingId { get; set; }
+
+    /// <summary>How far <see cref="DownloadingId"/> has got, 0–100; null while unknown (no Content-Length), so the detail shows no percent.</summary>
+    [Parameter]
+    public int? Percent { get; set; }
+
+    /// <summary>The queued episode ids, in download order; their rows' detail shows "Queued".</summary>
+    [Parameter]
+    public IReadOnlyList<string> QueuedIds { get; set; } = [];
+
+    /// <summary>One record per complete download; their rows show the ⬇ and swipe to Remove.</summary>
+    [Parameter]
+    public IReadOnlyList<EpisodeDownloadRecord> Downloads { get; set; } = [];
+
     /// <summary>Raised when the back button is tapped.</summary>
     [Parameter]
     public EventCallback OnBack { get; set; }
@@ -82,8 +101,65 @@
     [Parameter]
     public EventCallback<PodcastEpisode> OnPick { get; set; }
 
-    /// <summary>The badge a watched row shows at its end, in place of the duration aside.</summary>
-    private static readonly RenderFragment WatchedBadge = @<SuccessBadge Text="Watched" Icon="IconName.Check" TestId="watched" />;
+    /// <summary>Raised when a fresh, in-progress or watched row's Download chip is tapped; carries the episode.</summary>
+    [Parameter]
+    public EventCallback<PodcastEpisode> OnDownload { get; set; }
+
+    /// <summary>Raised when a downloading or queued row's Cancel chip is tapped; carries the episode's id.</summary>
+    [Parameter]
+    public EventCallback<string> OnCancel { get; set; }
+
+    /// <summary>Raised when a downloaded row's Remove chip is tapped; carries the episode's id.</summary>
+    [Parameter]
+    public EventCallback<string> OnRemove { get; set; }
+
+    /// <summary>The watched row's end mark, in place of the old badge: the kit's ✓ in the success tone.</summary>
+    private static readonly RenderFragment WatchedMark = @<Icon Name="IconName.Check" Tone="IconTone.Success" />;
+
+    /// <summary>The downloaded row's end mark: the kit's ⬇, in the text colour.</summary>
+    private static readonly RenderFragment DownloadedMark = @<Icon Name="IconName.Download" />;
+
+    /// <summary>The detail line: the download's state while one runs, else the episode's published date.</summary>
+    private string? DetailText(PodcastEpisode episode, bool downloading, bool queued) =>
+        downloading ? (Percent is int percent ? $"Downloading · {percent}%" : "Downloading")
+        : queued ? "Queued"
+        : episode.PublishedText;
+
+    /// <summary>The trailing mark: none while a download runs or waits, the ✓ when watched, the ⬇ when downloaded.</summary>
+    private static RenderFragment? TrailingMark(bool downloading, bool queued, bool watched, bool downloaded)
+    {
+        if (downloading || queued)
+        {
+            return null;
+        }
+
+        return watched ? WatchedMark : downloaded ? DownloadedMark : null;
+    }
+
+    /// <summary>The row's one swipe chip: Cancel while a download runs or waits, Remove once downloaded, Download otherwise.</summary>
+    private IReadOnlyList<ListRowAction> ActionsFor(PodcastEpisode episode, bool downloaded, bool downloading, bool queued)
+    {
+        if (downloading || queued)
+        {
+            return [new ListRowAction(IconName.Close, "Cancel", ListRowActionTone.Secondary)
+            {
+                OnClick = EventCallback.Factory.Create(this, () => OnCancel.InvokeAsync(episode.Id)),
+            }];
+        }
+
+        if (downloaded)
+        {
+            return [new ListRowAction(IconName.Delete, "Remove", ListRowActionTone.Danger)
+            {
+                OnClick = EventCallback.Factory.Create(this, () => OnRemove.InvokeAsync(episode.Id)),
+            }];
+        }
+
+        return [new ListRowAction(IconName.Download, "Download", ListRowActionTone.Primary)
+        {
+            OnClick = EventCallback.Factory.Create(this, () => OnDownload.InvokeAsync(episode)),
+        }];
+    }
 
     /// <summary>The remaining whole minutes, at least 1.</summary>
     private static string RemainingText(EpisodeProgressRecord saved) =>

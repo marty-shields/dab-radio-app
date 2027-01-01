@@ -38,13 +38,15 @@ with open(sys.argv[1], "wb") as f:
     f.write(b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16))
     f.write(b"data" + struct.pack("<I", len(data)) + data)
 PY
-# The Episode Progress scenarios play a show whose feed and enclosures come from the same folder.
+# The Episode Progress and Episode Downloads scenarios play and download a show whose feed and enclosures come from the
+# same folder. e2e-stream-server.py serves it and rate-limits /slow.wav, so the download scenario can watch its row sit
+# in "Downloading" long enough to cancel it; the plain enclosure stays a real, quickly-fetched file.
 cp "$(dirname "$0")/../../tests/DabRadio.E2E.Tests/Feeds/podcast-feed.xml" "$stream_dir/"
-python3 -m http.server 8765 --bind 127.0.0.1 --directory "$stream_dir" >/dev/null 2>&1 &
+python3 "$(dirname "$0")/e2e-stream-server.py" 8765 "$stream_dir" >/dev/null 2>&1 &
 stream_pid=$!
 trap 'kill "$stream_pid" 2>/dev/null || true; rm -rf "$stream_dir"' EXIT
 for _ in $(seq 20); do
-  curl -sf -o /dev/null http://127.0.0.1:8765/silence.wav && break
+  curl -sf -o /dev/null http://127.0.0.1:8765/silence.wav && curl -sfI -o /dev/null http://127.0.0.1:8765/slow.wav && break
   sleep 0.5
 done
 echo "Silent stream: http://127.0.0.1:8765/silence.wav (pid $stream_pid), adb reverse maps it onto the emulator's own 127.0.0.1:8765."
