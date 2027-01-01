@@ -6,7 +6,8 @@ namespace DabRadio.UI.Tests;
 
 /// <summary>A progress store the test controls: rows a test seeds, reads served from them, and writes recorded.
 /// <see cref="MarkWatchedAsync"/> and <see cref="UnmarkWatchedAsync"/> mirror the real store — the row turns
-/// watched and keeps no position, or goes entirely.</summary>
+/// watched and keeps no position, or goes entirely; <see cref="MarkWatchedBatchAsync"/> applies the same row
+/// semantics per episode, and <see cref="BatchGate"/> holds it mid-run when a test sets one.</summary>
 public sealed class FakeEpisodeProgressStore : IEpisodeProgressStore
 {
     /// <summary>The rows the reads serve; a test seeds one per episode it cares about.</summary>
@@ -20,6 +21,13 @@ public sealed class FakeEpisodeProgressStore : IEpisodeProgressStore
 
     /// <summary>The ids unmarked, in order.</summary>
     public List<string> Unmarked { get; } = [];
+
+    /// <summary>The batches <see cref="MarkWatchedBatchAsync"/> was asked for, in call order.</summary>
+    public List<IReadOnlyList<PodcastEpisode>> MarkedWatchedBatches { get; } = [];
+
+    /// <summary>When set, <see cref="MarkWatchedBatchAsync"/> awaits it before applying the rows, so a test can
+    /// hold a mark-all mid-run and watch the busy state.</summary>
+    public Task? BatchGate { get; set; }
 
     /// <summary>Adds a row for an episode, as if playback had reached <paramref name="positionSeconds"/> of a
     /// <paramref name="durationSeconds"/> episode; the test can then reorder or rewatch it.</summary>
@@ -64,6 +72,20 @@ public sealed class FakeEpisodeProgressStore : IEpisodeProgressStore
         }
 
         return Task.CompletedTask;
+    }
+
+    public async Task MarkWatchedBatchAsync(IReadOnlyList<PodcastEpisode> episodes)
+    {
+        MarkedWatchedBatches.Add(episodes);
+        if (BatchGate is { } gate)
+        {
+            await gate;
+        }
+
+        foreach (var episode in episodes)
+        {
+            await MarkWatchedAsync(episode);
+        }
     }
 
     public Task UnmarkWatchedAsync(PodcastEpisode episode)

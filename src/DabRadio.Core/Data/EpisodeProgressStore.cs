@@ -14,6 +14,8 @@ namespace DabRadio.Core.Data;
 /// </summary>
 internal sealed partial class EpisodeProgressStore : IEpisodeProgressStore
 {
+    private const int BatchSize = 500;
+
     private readonly SQLiteAsyncConnection connection;
     private readonly DatabaseGate gate;
     private readonly TimeProvider clock;
@@ -88,6 +90,46 @@ internal sealed partial class EpisodeProgressStore : IEpisodeProgressStore
         catch (Exception ex)
         {
             Log.StoreFailed(logger, ex.Message);
+        }
+    }
+
+    public async Task MarkWatchedBatchAsync(IReadOnlyList<PodcastEpisode> episodes)
+    {
+        if (episodes.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await EnsureReadyAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.StoreFailed(logger, ex.Message);
+            return;
+        }
+
+        for (var start = 0; start < episodes.Count; start += BatchSize)
+        {
+            try
+            {
+                var rows = episodes.Skip(start).Take(BatchSize)
+                    .Select(episode => EpisodeProgressRecord.From(episode, 0, 0, clock.GetUtcNow(), watched: true))
+                    .ToList();
+                await gate.RunAsync(() => connection.RunInTransactionAsync(db =>
+                {
+                    foreach (var row in rows)
+                    {
+                        db.InsertOrReplace(row);
+                    }
+                }));
+            }
+            catch (Exception ex)
+            {
+                // One failed batch logs its line; the batches after it still run.
+                Log.StoreFailed(logger, ex.Message);
+            }
         }
     }
 

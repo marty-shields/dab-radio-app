@@ -16,6 +16,10 @@ public interface IEpisodeProgressStore
     /// <summary>Marks the episode watched, deleting any saved position; an episode with no row yet gets one.</summary>
     Task MarkWatchedAsync(PodcastEpisode episode);
 
+    /// <summary>Marks every episode watched in batches of at most 500, one transaction per batch; failures are
+    /// logged and swallowed per the store's policy.</summary>
+    Task MarkWatchedBatchAsync(IReadOnlyList<PodcastEpisode> episodes);
+
     /// <summary>Deletes the episode's row: the episode is unwatched with no saved position, and plays from 0 next time.</summary>
     Task UnmarkWatchedAsync(PodcastEpisode episode);
 
