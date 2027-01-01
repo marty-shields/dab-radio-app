@@ -93,6 +93,20 @@ public class PodcastSearchViewTests : ComponentTestBase
     }
 
     [Test]
+    public async Task SearchField_raises_OnSearchSubmitted_on_the_search_key()
+    {
+        var submitted = 0;
+        var cut = Context.Render<PodcastSearchView>(p => p
+            .Add(x => x.OnSearchSubmitted, () => submitted++));
+
+        cut.Find("[data-testid=podcast-search]").Input("software");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
+        await WaitForRendererAsync();
+
+        Assert.That(submitted, Is.EqualTo(1), "The search key raises the submit, the keystrokes do not.");
+    }
+
+    [Test]
     public async Task Favourites_only_with_an_empty_search_still_show()
     {
         var cut = Context.Render<PodcastSearchView>(p => p

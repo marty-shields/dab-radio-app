@@ -125,6 +125,7 @@ public static class ScreenStates
             .Add(x => x.Search, search)
             .Add(x => x.Failed, failed)
             .Add(x => x.OnSearchChanged, (string _) => { })
+            .Add(x => x.OnSearchSubmitted, () => { })
             .Add(x => x.OnRetry, () => { })
             .Add(x => x.OnBack, () => { })
             .Add(x => x.OnPick, (PodcastShow _) => { })).FindAll("*");

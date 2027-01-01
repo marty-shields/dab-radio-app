@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Testing;
 
 namespace DabRadio.UI.Tests.Screens;
 
-/// <summary>Podcast search runs the iTunes search as the field changes: results as rows under the saved-shows group, a failure with retry, and a tap opening the show's episodes.</summary>
+/// <summary>Podcast search runs the iTunes search when the keyboard's search key is pressed, not on every keystroke: results as rows under the saved-shows group, a failure with retry, and a tap opening the show's episodes.</summary>
 public class PodcastSearchPageTests : ComponentTestBase
 {
     private FakeLogger<PodcastSearchPage> logger = null!;
@@ -35,17 +35,54 @@ public class PodcastSearchPageTests : ComponentTestBase
     }
 
     [Test]
-    public async Task Search_RunsTheQuery_and_shows_the_results()
+    public async Task Typing_alone_runs_no_search()
+    {
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("s");
+        cut.Find("[data-testid=podcast-search]").Input("so");
+        cut.Find("[data-testid=podcast-search]").Input("soft");
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PodcastSearch.Searches, Is.EqualTo(0), "Keystrokes alone search nothing; the search key runs the query.");
+            Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task SearchKey_RunsTheQuery_and_shows_the_results()
     {
         var cut = Context.Render<PodcastSearchPage>();
 
         cut.Find("[data-testid=podcast-search]").Input("software");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
         await WaitForRendererAsync();
 
         Assert.Multiple(() =>
         {
             Assert.That(PodcastSearch.LastTerm, Is.EqualTo("software"));
             Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Has.Count.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task Search_emptied_reruns_the_query_on_the_typed_term_alone()
+    {
+        var cut = Context.Render<PodcastSearchPage>();
+
+        cut.Find("[data-testid=podcast-search]").Input("software");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
+        await WaitForRendererAsync();
+        cut.Find("[data-testid=podcast-search]").Input("");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PodcastSearch.Searches, Is.EqualTo(1), "An empty field starts no search, key or no key.");
+            Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Is.Empty, "The results go with the term.");
         });
     }
 
@@ -57,6 +94,7 @@ public class PodcastSearchPageTests : ComponentTestBase
         await WaitForRendererAsync();
 
         cut.Find("[data-testid=podcast-search]").Input("software");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
         await WaitForRendererAsync();
 
         var rows = cut.FindAll("[data-testid^=podcast-show-]");
@@ -68,29 +106,13 @@ public class PodcastSearchPageTests : ComponentTestBase
     }
 
     [Test]
-    public async Task Search_emptied_ClearsTheResults()
-    {
-        var cut = Context.Render<PodcastSearchPage>();
-
-        cut.Find("[data-testid=podcast-search]").Input("software");
-        await WaitForRendererAsync();
-        cut.Find("[data-testid=podcast-search]").Input("");
-        await WaitForRendererAsync();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Is.Empty, "The results go with the term.");
-            Assert.That(PodcastSearch.Searches, Is.EqualTo(1), "An empty field starts no search.");
-        });
-    }
-
-    [Test]
     public async Task SearchFailed_ShowsLoadFailed_logs_and_retry_rerunsTheQuery()
     {
         PodcastSearch.Fails = true;
         var cut = Context.Render<PodcastSearchPage>();
 
         cut.Find("[data-testid=podcast-search]").Input("software");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
         await WaitForRendererAsync();
 
         Assert.Multiple(() =>
@@ -117,6 +139,7 @@ public class PodcastSearchPageTests : ComponentTestBase
         var cut = Context.Render<PodcastSearchPage>();
 
         cut.Find("[data-testid=podcast-search]").Input("zzz");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
         await WaitForRendererAsync();
 
         Assert.That(cut.Find("[data-testid=podcasts-empty-message]").TextContent, Is.EqualTo("No podcasts match"));
@@ -129,6 +152,7 @@ public class PodcastSearchPageTests : ComponentTestBase
         var cut = Context.Render<PodcastSearchPage>();
 
         cut.Find("[data-testid=podcast-search]").Input("software");
+        cut.Find("[data-testid=podcast-search]").KeyDown(Key.Enter);
         await WaitForRendererAsync();
         cut.Find("[data-testid=podcast-show-hacking]").Click();
         await WaitForRendererAsync();

@@ -6,7 +6,7 @@
 @inject ILogger<PodcastSearchPage> Logger
 
 <PodcastSearchView Favourites="@saved" Results="@results" Search="@search" Loading="@loading" Failed="@failed"
-                   OnSearchChanged="@OnSearchChanged" OnRetry="@RetryAsync"
+                   OnSearchChanged="@OnSearchChanged" OnSearchSubmitted="@OnSearchSubmitted" OnRetry="@RetryAsync"
                    OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick" />
 
 @code {
@@ -34,10 +34,16 @@
             loading = false;
             failed = false;
             generation++;
-            return;
         }
+    }
 
-        _ = RunAsync(value);
+    /// <summary>The keyboard's search key: the search runs here, not on every keystroke.</summary>
+    private void OnSearchSubmitted()
+    {
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            _ = RunAsync(search);
+        }
     }
 
     /// <summary>Try again re-runs the query the field still holds.</summary>
