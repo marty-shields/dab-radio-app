@@ -1,7 +1,7 @@
 <AppScreen Title="Podcasts" OnBack="OnBack">
     <Toolbar>
         <div class="toolbar-row">
-            <SearchField Value="@Search" ValueChanged="OnSearchChanged" Placeholder="Search podcasts" AriaLabel="Search podcasts" TestId="podcast-search" />
+            <SearchField Value="@Search" ValueChanged="OnSearchChanged" OnEnter="OnSearchSubmitted" Placeholder="Search podcasts" AriaLabel="Search podcasts" TestId="podcast-search" />
         </div>
     </Toolbar>
     <ChildContent>
@@ -65,9 +65,13 @@
     [Parameter]
     public bool Failed { get; set; }
 
-    /// <summary>Raised as the search text changes.</summary>
+    /// <summary>Raised as the search text changes; the text alone runs no search.</summary>
     [Parameter]
     public EventCallback<string> OnSearchChanged { get; set; }
+
+    /// <summary>Raised when the keyboard's search key (Enter) is pressed; that is what runs the search.</summary>
+    [Parameter]
+    public EventCallback OnSearchSubmitted { get; set; }
 
     /// <summary>Raised when the failed state's Try again button is tapped.</summary>
     [Parameter]
