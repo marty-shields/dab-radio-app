@@ -19,9 +19,20 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
 
     /// <summary>A press near the bar's right end: the track's geometry gives the x, and the drag's registration
     /// (the kit's <c>dragging</c> class) is the signal the component is ready for the release. The pointer events
-    /// drive the bar's own handlers, as the swipe steps drive the row's.</summary>
+    /// drive the bar's own handlers, as the swipe steps drive the row's. The press stands the kit's pointer capture
+    /// down first: the kit's <c>begin</c> asks the browser to capture the pointer, and a synthetic pointer is no
+    /// active pointer, so the browser refuses and the component drops the press. A real touch gets the capture, and
+    /// the drag needs none of it here, as every event is dispatched on the track itself.</summary>
     private const string PressBarNearEnd = """
         const track = document.querySelector('[data-testid="episode-progress-track"]');
+        const capture = track.setPointerCapture.bind(track);
+        track.setPointerCapture = pointerId => {
+            try {
+                capture(pointerId);
+            } catch {
+                // The synthetic pointer is no active pointer: the browser refuses the capture, the press carries on.
+            }
+        };
         const box = track.getBoundingClientRect();
         window.__seekX = box.x + box.width * 0.95;
         track.dispatchEvent(new PointerEvent('pointerdown', {
@@ -138,14 +149,6 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
         var episode = SeedSteps.Episode(title);
         web.Eventually(() => MarkCount($"[data-testid=\"episode-{episode.Id}\"] .trailing svg:not(.success)"),
             Is.EqualTo(0), "watching the episode did not remove its download mark");
-    }
-
-    [Then(@"the row of ""(.*)"" shows no mark")]
-    public void ThenRowShowsNoMark(string title)
-    {
-        var episode = SeedSteps.Episode(title);
-        web.Eventually(() => MarkCount($"[data-testid=\"episode-{episode.Id}\"] .trailing svg"),
-            Is.EqualTo(0), "the unwatched row kept a mark");
     }
 
     [Then(@"the row of ""(.*)"" shows no minutes left")]

@@ -86,7 +86,7 @@ public sealed class EpisodeDownloadsSteps(WebView web)
     {
         var episode = SeedSteps.Episode(title);
         web.WaitUntil(() => MarkCount($"[data-testid=\"episode-{episode.Id}\"] .trailing") == 0,
-            $"{title}'s row kept its mark after the remove");
+            $"{title}'s row kept its mark");
     }
 
     [Then(@"the row of ""(.*)"" shows it is downloading")]
