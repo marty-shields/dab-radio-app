@@ -60,4 +60,18 @@ public static class SampleData
     [
         new() { Id = "ep-116", Title = "Ep 116 — Swipe to download", FilePath = "/downloads/ep-116.mp3", SizeBytes = 38_870_000, CompletedUtc = new DateTimeOffset(2026, 11, 29, 8, 0, 0, TimeSpan.Zero) },
     ];
+
+    /// <summary>The 55 episodes the chunked story shows, newest first: the view renders the first fifty and the
+    /// "Show more (5 left)" button adds the rest, so a long list stays quick to open and scroll.</summary>
+    public static readonly IReadOnlyList<PodcastEpisode> PodcastChunkedEpisodes =
+    [
+        ..Enumerable.Range(0, 55).Select(i => new PodcastEpisode(
+            $"ep-{255 - i}",
+            "show-deep-thinking",
+            "Deep Thinking",
+            $"Ep {255 - i} — The archive deep-dive",
+            new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero).AddDays(-7 * i),
+            "48:00",
+            $"https://media.example/ep-{255 - i}.mp3")),
+    ];
 }

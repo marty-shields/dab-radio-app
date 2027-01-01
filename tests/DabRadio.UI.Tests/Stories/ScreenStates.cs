@@ -48,6 +48,7 @@ public static class ScreenStates
 
         new("Screens/PodcastEpisodes", "Loaded", c => PodcastEpisodeStates(c, open: false)),
         new("Screens/PodcastEpisodes", "Swiped", c => PodcastEpisodeStates(c, open: true)),
+        new("Screens/PodcastEpisodes", "Chunked", c => PodcastEpisodes(c, SampleData.PodcastStateShow, SampleData.PodcastChunkedEpisodes)),
         new("Screens/PodcastEpisodes", "Load failed", c => PodcastEpisodes(c, SampleData.PodcastShows[0], [], failed: true)),
 
         new("Screens/Settings", "System", c => Settings(c, ThemePreference.System)),

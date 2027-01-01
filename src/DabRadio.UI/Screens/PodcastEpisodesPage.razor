@@ -15,7 +15,7 @@
 
 <PodcastEpisodesView Show="@show" Episodes="@episodes" Progress="@progress" Loading="@loading" Failed="@failed"
                      DownloadingId="@Downloader.ActiveId" Percent="@Downloader.Percent" QueuedIds="@Downloader.QueuedIds"
-                     Downloads="@downloads"
+                     Downloads="@downloads" MarkingAll="@markingAll"
                      OnRetry="@LoadAsync" OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick"
                      OnDownload="@Download" OnCancel="@Cancel" OnRemove="@Remove"
                      OnMarkAllWatched="@MarkAllWatched" OnMarkWatched="@MarkWatched" OnUnmarkWatched="@UnmarkWatched" />
@@ -31,6 +31,7 @@
     private IReadOnlyList<EpisodeDownloadRecord> downloads = [];
     private bool loading = true;
     private bool failed;
+    private bool markingAll;
     private bool disposed;
     private IReadOnlyList<PodcastShow> saved = [];
 
@@ -154,28 +155,36 @@
         });
     }
 
-    /// <summary>The top bar's tick marks every episode of the show watched: episodes already watched are left
-    /// untouched, each newly watched episode's download goes — watched and downloaded never coexist — and the
-    /// snackbar reports the count, nothing when there was nothing to mark.</summary>
+    /// <summary>The top bar's tick marks every episode of the show watched in one bulk store call: episodes
+    /// already watched are left untouched, each newly watched episode's download goes — watched and downloaded
+    /// never coexist — and the snackbar reports the count, nothing when there was nothing to mark. While it runs
+    /// the tick gives way to a spinner, so the tap has an immediate answer.</summary>
     private async Task MarkAllWatched()
     {
-        var marked = 0;
-        foreach (var episode in episodes)
+        markingAll = true; // The renderer re-renders when the handler first awaits, so the spinner shows at once.
+        try
         {
-            if (progress.Any(p => p.Id == episode.Id && p.Watched))
+            var watched = progress.Where(p => p.Watched).Select(p => p.Id).ToHashSet();
+            var downloaded = downloads.Select(d => d.Id).ToHashSet();
+            var toMark = episodes.Where(e => !watched.Contains(e.Id)).ToList();
+            await Progress.MarkWatchedBatchAsync(toMark);
+            foreach (var episode in toMark)
             {
-                continue;
+                if (downloaded.Contains(episode.Id))
+                {
+                    await Downloader.DeleteAsync(episode.Id); // Watching frees the download at once.
+                }
             }
 
-            await Progress.MarkWatchedAsync(episode);
-            await DeleteDownloadIfPresentAsync(episode);
-            marked++;
+            await RefreshRowsAsync();
+            if (toMark.Count > 0)
+            {
+                Snackbar.Show($"Marked {toMark.Count} episodes watched");
+            }
         }
-
-        await RefreshRowsAsync();
-        if (marked > 0)
+        finally
         {
-            Snackbar.Show($"Marked {marked} episodes watched");
+            markingAll = false; // The renderer re-renders when the handler completes, so the tick returns.
         }
     }
 
