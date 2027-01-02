@@ -222,7 +222,7 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
     /// <summary>
     /// Waits for the app's confirmation that the row landed: the tracker logs the save (event 1401) when it writes,
     /// and the save has no UI signal. The log file appears with the app's first write, so a failed pull just keeps
-    /// waiting; the 10-second save loop needs well under the 30-second deadline.
+    /// waiting; the 5-second save loop needs well under the 30-second deadline.
     /// </summary>
     private void WaitEpisodeSaved(string episodeId)
     {

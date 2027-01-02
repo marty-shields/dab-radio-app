@@ -21,6 +21,15 @@ public class EpisodeProgressTrackerTests
         "48:00",
         "https://feeds.example/ep-118.mp3");
 
+    private static readonly PodcastEpisode EpisodeTwo = new(
+        "ep-119",
+        "show-daily-build",
+        "The Daily Build",
+        "Ep 119: Shipping the queue",
+        new DateTimeOffset(2026, 2, 4, 0, 0, 0, TimeSpan.Zero),
+        "48:00",
+        "https://feeds.example/ep-119.mp3");
+
     private FakeStationPlayer player = null!;
     private RecordingStore store = null!;
     private FakeEpisodeDownloader downloader = null!;
@@ -148,6 +157,116 @@ public class EpisodeProgressTrackerTests
     }
 
     [Test]
+    public void Interval_is_five_seconds() =>
+        Assert.That(EpisodeProgressTracker.Interval, Is.EqualTo(TimeSpan.FromSeconds(5)));
+
+    [Test]
+    public void Pause_or_stop_saves_position_immediately()
+    {
+        player.Play(Episode);
+        player.Position = TimeSpan.FromSeconds(2160);
+        player.Duration = TimeSpan.FromSeconds(2880);
+
+        player.Stop(); // Pause and Stop are the same state: the player holds the episode but is not playing it.
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Saved, Is.EqualTo(new[] { (Episode, TimeSpan.FromSeconds(2160), TimeSpan.FromSeconds(2880)) }));
+            Assert.That(store.MarkedWatched, Is.Empty, "a stop never marks watched");
+            Assert.That(downloader.Deleted, Is.Empty, "a stop never deletes a download");
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Is.EqualTo(new[] { CoreEvent.EpisodeProgressSaved }));
+        });
+    }
+
+    [Test]
+    public void Switch_saves_the_old_episode_position()
+    {
+        player.Play(Episode);
+        player.Position = TimeSpan.FromSeconds(2160);
+        player.Duration = TimeSpan.FromSeconds(2880);
+
+        player.Play(EpisodeTwo); // Straight to Playing: the handler saves the old episode, then tracks the new one.
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Saved, Is.EqualTo(new[] { (Episode, TimeSpan.FromSeconds(2160), TimeSpan.FromSeconds(2880)) }),
+                "the switch saved the old episode's place");
+            Assert.That(store.MarkedWatched, Is.Empty);
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Is.EqualTo(new[] { CoreEvent.EpisodeProgressSaved }));
+        });
+    }
+
+    [Test]
+    public void State_change_save_skips_zero_position()
+    {
+        player.Play(Episode); // Position stays at zero: the player never reported a place.
+
+        player.Stop();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Saved, Is.Empty, "position zero is not a progress save");
+            Assert.That(store.MarkedWatched, Is.Empty);
+            Assert.That(LoggedEvents.Of(logger), Is.Empty, "no 1401 or 1402 at position zero");
+        });
+    }
+
+    [Test]
+    public void State_change_save_skips_a_watched_row()
+    {
+        store.Record = new EpisodeProgressRecord { Id = Episode.Id, Watched = true };
+        player.Play(Episode);
+        player.Position = TimeSpan.FromSeconds(2160);
+        player.Duration = TimeSpan.FromSeconds(2880);
+
+        player.Stop();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Saved, Is.Empty, "a watched row keeps no position; the save must not overwrite it");
+            Assert.That(store.MarkedWatched, Is.Empty);
+            Assert.That(LoggedEvents.Of(logger), Is.Empty, "a skipped save logs nothing");
+        });
+    }
+
+    [Test]
+    public void State_change_save_never_marks_watched()
+    {
+        player.Play(Episode);
+        player.Position = TimeSpan.FromSeconds(2880); // At the completion line of the 48-minute episode.
+        player.Duration = TimeSpan.FromSeconds(2880);
+
+        player.Stop();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Saved, Is.EqualTo(new[] { (Episode, TimeSpan.FromSeconds(2880), TimeSpan.FromSeconds(2880)) }),
+                "the completion check is the playing tick's job; the stop only saves the place");
+            Assert.That(store.MarkedWatched, Is.Empty);
+            Assert.That(downloader.Deleted, Is.Empty);
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Is.EqualTo(new[] { CoreEvent.EpisodeProgressSaved }),
+                "1401 and no 1402");
+        });
+    }
+
+    [Test]
+    public void Dispose_unsubscribes_from_state_changes()
+    {
+        player.Play(Episode);
+        player.Position = TimeSpan.FromSeconds(2160);
+        player.Duration = TimeSpan.FromSeconds(2880);
+
+        tracker.Dispose();
+        player.Stop();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Saved, Is.Empty, "no save happens after Dispose");
+            Assert.That(LoggedEvents.Of(logger), Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task Loop_ticks_on_its_own_until_disposed()
     {
         var loopPlayer = new FakeStationPlayer { State = PlayerState.Playing, CurrentEpisode = Episode, Position = TimeSpan.FromSeconds(2160), Duration = TimeSpan.FromSeconds(2880) };
@@ -197,12 +316,15 @@ public class EpisodeProgressTrackerTests
         return condition();
     }
 
-    /// <summary>Records what the tracker asked the store to do; the reads stay empty, the tracker never makes them.</summary>
+    /// <summary>Records what the tracker asked the store to do; reads come back from <see cref="Record"/>, which a
+    /// watched-row test presets, and are otherwise empty.</summary>
     private sealed class RecordingStore : IEpisodeProgressStore
     {
         public List<(PodcastEpisode Episode, TimeSpan Position, TimeSpan Duration)> Saved { get; } = [];
 
         public List<string> MarkedWatched { get; } = [];
+
+        public EpisodeProgressRecord? Record { get; set; }
 
         public Task SaveProgressAsync(PodcastEpisode episode, TimeSpan position, TimeSpan duration)
         {
@@ -220,7 +342,8 @@ public class EpisodeProgressTrackerTests
 
         public Task UnmarkWatchedAsync(PodcastEpisode episode) => Task.CompletedTask;
 
-        public Task<EpisodeProgressRecord?> GetAsync(string id) => Task.FromResult<EpisodeProgressRecord?>(null);
+        public Task<EpisodeProgressRecord?> GetAsync(string id) =>
+            Task.FromResult(Record is { Id: var recordId } && recordId == id ? Record : null);
 
         public Task<PodcastEpisode?> LastInProgressAsync() => Task.FromResult<PodcastEpisode?>(null);
 
