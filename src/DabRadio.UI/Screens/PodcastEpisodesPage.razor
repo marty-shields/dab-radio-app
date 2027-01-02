@@ -117,31 +117,21 @@
         }
     }
 
-    /// <summary>Plays the tapped episode — resuming at its saved place, or past its end marking it watched with a
-    /// toast — and returns to the Podcasts tab, where the card shows it.</summary>
+    /// <summary>Plays the tapped episode — past its end, marking it watched with a toast — and returns to the
+    /// Podcasts tab, where the card shows it. The player resumes the episode at its saved position; a watched
+    /// row keeps none, so a watched episode plays from the start.</summary>
     private async Task Pick(PodcastEpisode episode)
     {
         var saved = await Progress.GetAsync(episode.Id);
-        if (saved is { Watched: false, PositionSeconds: > 0 } resume)
+        if (saved is { Watched: false, PositionSeconds: > 0 } resume
+            && resume.DurationSeconds > 0 && resume.PositionSeconds >= resume.DurationSeconds)
         {
-            if (resume.DurationSeconds > 0 && resume.PositionSeconds >= resume.DurationSeconds)
-            {
-                await Progress.MarkWatchedAsync(episode);
-                await Downloader.DeleteAsync(episode.Id); // Watching frees the download at once.
-                Snackbar.Show($"{episode.Title} is past its end — marked watched");
-                Player.Play(episode);
-            }
-            else
-            {
-                Player.Play(episode);
-                Player.Seek(TimeSpan.FromSeconds(resume.PositionSeconds));
-            }
-        }
-        else
-        {
-            Player.Play(episode);
+            await Progress.MarkWatchedAsync(episode);
+            await Downloader.DeleteAsync(episode.Id); // Watching frees the download at once.
+            Snackbar.Show($"{episode.Title} is past its end — marked watched");
         }
 
+        Player.Play(episode);
         Nav.NavigateTo("/podcasts");
     }
 

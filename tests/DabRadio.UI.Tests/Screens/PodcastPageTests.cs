@@ -122,6 +122,24 @@ public class PodcastPageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task Play_ResumesTheRestoredEpisodeAtItsSavedPosition()
+    {
+        Progress.Seed(Episode, 1200, 2880); // 20 minutes into the 48-minute episode.
+        Player.Show(Episode); // The cold start restores it paused, at the beginning.
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=play]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing));
+            Assert.That(Player.Position, Is.EqualTo(TimeSpan.FromSeconds(1200)), "the play after the restore resumes where the row left off — it must not start again at 0");
+        });
+    }
+
+    [Test]
     public async Task Seeking_the_bar_moves_the_player()
     {
         Player.Show(Episode);

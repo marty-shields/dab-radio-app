@@ -6,6 +6,11 @@ namespace DabRadio.UI.Playback;
 /// <summary>The stub player: holds the tuned station or episode and its state and makes no sound; one stream at a time, each replacing the other.</summary>
 public sealed class FakeStationPlayer : IStationPlayer
 {
+    private readonly IEpisodeProgressStore? progress;
+
+    /// <param name="progress">The progress store an episode play resumes from, mirroring the real player; without one a play leaves the position alone, as the stories run it.</param>
+    public FakeStationPlayer(IEpisodeProgressStore? progress = null) => this.progress = progress;
+
     public Station? Current { get; private set; }
 
     public PodcastEpisode? CurrentEpisode { get; private set; }
@@ -50,6 +55,7 @@ public sealed class FakeStationPlayer : IStationPlayer
         CurrentEpisode = episode;
         ErrorReason = null;
         State = PlayerState.Playing;
+        _ = ResumeAsync(episode);
         StateChanged?.Invoke();
     }
 
@@ -78,6 +84,21 @@ public sealed class FakeStationPlayer : IStationPlayer
     }
 
     public void Seek(TimeSpan position) => Position = position;
+
+    /// <summary>Where the real player resumes an episode: its saved position when the row is unwatched with one,
+    /// 0 otherwise. The test store's reads complete synchronously, so the position lands before Play returns.</summary>
+    private async Task ResumeAsync(PodcastEpisode episode)
+    {
+        if (progress is null)
+        {
+            return;
+        }
+
+        var saved = await progress.GetAsync(episode.Id);
+        Position = saved is { Watched: false, PositionSeconds: > 0 }
+            ? TimeSpan.FromSeconds(saved.PositionSeconds)
+            : TimeSpan.Zero;
+    }
 
     // Test helpers
     public void SetState(PlayerState state, string? errorReason = null)

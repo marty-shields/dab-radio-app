@@ -6,8 +6,9 @@ Feature: Episode Progress
 
   # Every scenario starts from a fresh install (the hook clears the app's data) with one saved show seeded (Given):
   # its feed and its 300-second silent enclosure are served by e2e-run.sh, so nothing depends on a third-party host.
-  # Progress state comes from the app itself — the tracker saves the playing position every 10 seconds — and the step
-  # that needs it waits for the app's own log line that the save landed, never a blind sleep.
+  # Progress state comes from the app itself — the tracker saves the playing position every 5 seconds, and also the
+  # moment playback pauses, stops or switches away — and the step that needs it waits for the app's own log line that
+  # the save landed, never a blind sleep.
   @smoke
   Scenario: Untouched episodes show their date and wear no mark
     Given the device holds a seeded podcast show
@@ -42,6 +43,17 @@ Feature: Episode Progress
     Then the now-playing card shows the progress bar with a "5:00" total
     Then the app saves the progress of "E2E Episode One"
     Then the progress bar's elapsed is past "0:00"
+
+  @smoke
+  Scenario: Stopping playback saves the episode's place at once
+    Given the device holds a seeded podcast show
+    When I open the seeded podcast
+    When I play the episode "E2E Episode One"
+    Then the progress bar's elapsed is past "0:00"
+    When I stop playback
+    Then the app saves the progress of "E2E Episode One"
+    When I open the seeded podcast
+    Then the row of "E2E Episode One" shows "min left"
 
   @smoke
   Scenario: Tapping the bar seeks near where the tap lands

@@ -1,7 +1,10 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using AndroidX.Media3.Common;
 using AndroidX.Media3.Session;
+using DabRadio.Core.Domain;
+using DabRadio.Core.Services;
 using Google.Common.Util.Concurrent;
 using Java.Lang;
 using Java.Util.Concurrent;
@@ -62,6 +65,7 @@ public sealed partial class PlaybackSessionService : MediaSessionService
         var services = IPlatformApplication.Current?.Services;
         var player = services?.GetService<Media3StationPlayer>();
         var store = services?.GetService<LastPlayTargetStore>();
+        var progress = services?.GetService<IEpisodeProgressStore>();
         if (player is null || store is null)
         {
             return;
@@ -74,7 +78,7 @@ public sealed partial class PlaybackSessionService : MediaSessionService
         }
 
         var builder = new MediaSession.Builder(this, native);
-        _ = builder.SetCallback(new ResumptionCallback(store, player));
+        _ = builder.SetCallback(new ResumptionCallback(store, player, progress));
         var built = builder.Build();
         if (built is null)
         {
@@ -86,18 +90,21 @@ public sealed partial class PlaybackSessionService : MediaSessionService
     }
 
     /// <summary>Answers the session's playback-resumption request with the persisted target: the item with
-    /// title metadata and the cached artwork when there is one, from position 0 (a live stream keeps no
-    /// position). With <c>isForPlayback</c> Media3 sets, prepares and plays it; without, System UI only reads
-    /// the metadata. The playback path asks the player for audio focus, since it never passes StartPlayback.</summary>
+    /// title metadata and the cached artwork when there is one, resumed where the episode's stored row left it —
+    /// a station keeps no position, a live stream, so it resumes at 0. With <c>isForPlayback</c> Media3 sets,
+    /// prepares and plays it; without, System UI only reads the metadata. The playback path asks the player for
+    /// audio focus, since it never passes StartPlayback.</summary>
     private sealed class ResumptionCallback : Java.Lang.Object, MediaSession.ICallback
     {
         private readonly LastPlayTargetStore store;
         private readonly Media3StationPlayer player;
+        private readonly IEpisodeProgressStore? progress;
 
-        public ResumptionCallback(LastPlayTargetStore store, Media3StationPlayer player)
+        public ResumptionCallback(LastPlayTargetStore store, Media3StationPlayer player, IEpisodeProgressStore? progress)
         {
             this.store = store;
             this.player = player;
+            this.progress = progress;
         }
 
         public IListenableFuture? OnPlaybackResumption(MediaSession? mediaSession, MediaSession.ControllerInfo? controller, bool isForPlayback)
@@ -120,29 +127,69 @@ public sealed partial class PlaybackSessionService : MediaSessionService
                 player.RequestResumptionAudioFocus();
             }
 
-            var items = new MediaSession.MediaItemsWithStartPosition(new[] { item }, 0, 0);
-            return new CompletedFuture(items);
+            // The saved position's row read is async, so the episode's future completes once the position resolves;
+            // a station needs no read and answers at 0 straight away.
+            if (target is { Episode: { } resumedEpisode } && progress is not null)
+            {
+                var future = new CompletedFuture();
+                _ = ResolveEpisodeResumptionAsync(resumedEpisode, item, future);
+                return future;
+            }
+
+            return new CompletedFuture(new MediaSession.MediaItemsWithStartPosition(new[] { item }, 0, 0));
+        }
+
+        private async Task ResolveEpisodeResumptionAsync(PodcastEpisode episode, MediaItem item, CompletedFuture future)
+        {
+            var saved = await progress!.GetAsync(episode.Id);
+            // The cast is safe: an episode's position in milliseconds stays far inside an int's ~24.8 days.
+            var positionMs = saved is { Watched: false, PositionSeconds: > 0 } ? (int)(saved.PositionSeconds * 1000) : 0;
+            future.SetResult(new MediaSession.MediaItemsWithStartPosition(new[] { item }, positionMs, 0));
         }
     }
 
-    /// <summary>A future already holding its result, so the resumption callback needs no executor; a null
-    /// result makes the future fail on get, which Media3 reports instead of starting playback.</summary>
+    /// <summary>The resumption callback's future: completed straight away with its result, or — while the
+    /// episode's saved position resolves — completed later through SetResult, so the callback answers at once.
+    /// A null result makes the future fail on get, which Media3 reports instead of starting playback.</summary>
     private sealed class CompletedFuture : Java.Lang.Object, IListenableFuture
     {
-        private readonly Java.Lang.Object? result;
+        private readonly TaskCompletionSource<Java.Lang.Object?> completion = new();
 
-        public CompletedFuture(Java.Lang.Object? result) => this.result = result;
+        public CompletedFuture(Java.Lang.Object? result) => completion.SetResult(result);
 
-        public bool IsCancelled => false;
+        // Internal rather than private: ResumptionCallback, a sibling nested class, builds one without a result.
+        internal CompletedFuture()
+        {
+        }
 
-        public bool IsDone => true;
+        /// <summary>Fills in the result of a future built without one, once it resolves.</summary>
+        public void SetResult(Java.Lang.Object? result) => completion.TrySetResult(result);
 
-        public bool Cancel(bool mayInterruptIfRunning) => false;
+        public bool IsCancelled => completion.Task.IsCanceled;
 
-        public Java.Lang.Object? Get() => result ?? throw new Java.Lang.UnsupportedOperationException("No last play target to resume");
+        public bool IsDone => completion.Task.IsCompleted;
 
-        public Java.Lang.Object? Get(long timeout, TimeUnit? unit) => Get();
+        public bool Cancel(bool mayInterruptIfRunning) => completion.TrySetCanceled();
 
-        public void AddListener(IRunnable runner, IExecutor executor) => executor.Execute(runner);
+        public Java.Lang.Object? Get()
+        {
+            var result = completion.Task.GetAwaiter().GetResult();
+            return result ?? throw new Java.Lang.UnsupportedOperationException("No last play target to resume");
+        }
+
+        // The episode branch's future completes asynchronously, so the timed get waits on the task instead of
+        // blocking on its result: past the deadline it throws, as Media3 expects of a timed get.
+        public Java.Lang.Object? Get(long timeout, TimeUnit? unit)
+        {
+            if (!completion.Task.Wait((int)unit!.ToMillis(timeout)))
+            {
+                throw new Java.Util.Concurrent.TimeoutException();
+            }
+
+            return Get();
+        }
+
+        public void AddListener(IRunnable runner, IExecutor executor) =>
+            completion.Task.ContinueWith(_ => executor.Execute(runner));
     }
 }
