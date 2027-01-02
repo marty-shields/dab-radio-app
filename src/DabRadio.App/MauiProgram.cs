@@ -36,6 +36,7 @@ public static class MauiProgram
             sp.GetRequiredService<ILogger<EpisodeDownloader>>()));
         builder.Services.AddUi();
         builder.Services.AddSingleton<ILastStationStore, PreferencesLastStationStore>();
+        builder.Services.AddSingleton(_ => new NotificationArtwork(Path.Combine(FileSystem.CacheDirectory, "notification-artwork")));
         builder.Services.AddSingleton<LastPlayTargetStore>();
         builder.Services.AddSingleton<Media3StationPlayer>();
         builder.Services.AddSingleton<IStationPlayer>(sp => sp.GetRequiredService<Media3StationPlayer>());

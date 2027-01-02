@@ -86,9 +86,9 @@ public sealed partial class PlaybackSessionService : MediaSessionService
     }
 
     /// <summary>Answers the session's playback-resumption request with the persisted target: the item with
-    /// title metadata, from position 0 (a live stream keeps no position). With <c>isForPlayback</c> Media3
-    /// sets, prepares and plays it; without, System UI only reads the metadata. The playback path asks the
-    /// player for audio focus, since it never passes StartPlayback.</summary>
+    /// title metadata and the cached artwork when there is one, from position 0 (a live stream keeps no
+    /// position). With <c>isForPlayback</c> Media3 sets, prepares and plays it; without, System UI only reads
+    /// the metadata. The playback path asks the player for audio focus, since it never passes StartPlayback.</summary>
     private sealed class ResumptionCallback : Java.Lang.Object, MediaSession.ICallback
     {
         private readonly LastPlayTargetStore store;
@@ -105,8 +105,8 @@ public sealed partial class PlaybackSessionService : MediaSessionService
             var target = store.Load();
             var item = target switch
             {
-                { Station: { } station } => Media3StationPlayer.BuildMediaItem(station.Name, station.StreamUrl),
-                { Episode: { } episode } => Media3StationPlayer.BuildMediaItem(episode.Title, target.EpisodePlaybackUrl ?? episode.EnclosureUrl),
+                { Station: { } station } => Media3StationPlayer.BuildMediaItem(station.Name, station.StreamUrl, player.LoadCachedArtwork(station.Favicon)),
+                { Episode: { } episode } => Media3StationPlayer.BuildMediaItem(episode.Title, target.EpisodePlaybackUrl ?? episode.EnclosureUrl, player.LoadCachedArtwork(target.ArtworkUrl)),
                 _ => null,
             };
 

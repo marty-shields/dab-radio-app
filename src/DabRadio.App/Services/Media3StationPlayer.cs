@@ -14,13 +14,17 @@ namespace DabRadio.App.Services;
 /// <see cref="IStationPlayer"/> on Media3 ExoPlayer: one player app-wide, so starting an episode stops the
 /// radio and vice versa. It resolves the stream URL per station play and plays episodes local-first — their
 /// downloaded file when one exists, else the enclosure — with audio focus, and retries resolve or playback
-/// failures every five seconds for up to a minute before showing the error.
+/// failures every five seconds for up to a minute before showing the error. The media notification shows the
+/// episode's show artwork or the station's favicon once they have downloaded, never delaying audio start.
 /// </summary>
 public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 {
     private readonly IRadioBrowserClient client;
     private readonly IEpisodeDownloadStore downloads;
+    private readonly ISavedPodcastStore savedPodcasts;
+    private readonly IPodcastSearchClient search;
     private readonly LastPlayTargetStore lastTarget;
+    private readonly NotificationArtwork artwork;
     private readonly ILogger<Media3StationPlayer> logger;
     private readonly PlaybackStateMachine machine;
     private readonly object sync = new();
@@ -28,6 +32,9 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     // Media3's Player.STATE_* values, the ones ExoPlayer reports through OnPlayerStateChanged.
     private const int StateBuffering = 1;
     private const int StateReady = 2;
+
+    // Media3's MediaMetadata.PICTURE_TYPE_FRONT_COVER, which the binding does not expose as a constant.
+    private const int FrontCoverPictureType = 3;
 
     // A live stream buffers for seconds, not minutes; silence this long means the stream stalled and ExoPlayer will not say so.
     private const int BufferingWatchdogSeconds = 30;
@@ -51,11 +58,25 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private long cachedPositionMs;
     private long cachedDurationMs;
 
-    public Media3StationPlayer(IRadioBrowserClient client, IEpisodeDownloadStore downloads, LastPlayTargetStore lastTarget, ILogger<Media3StationPlayer> logger)
+    /// <summary>The playing episode's resolved show artwork url, set once the artwork pipeline resolves it, so
+    /// a (re)start can present the cached artwork; null for a station or before the resolution lands.</summary>
+    private string? currentArtworkUrl;
+
+    public Media3StationPlayer(
+        IRadioBrowserClient client,
+        IEpisodeDownloadStore downloads,
+        ISavedPodcastStore savedPodcasts,
+        IPodcastSearchClient search,
+        LastPlayTargetStore lastTarget,
+        NotificationArtwork artwork,
+        ILogger<Media3StationPlayer> logger)
     {
         this.client = client;
         this.downloads = downloads;
+        this.savedPodcasts = savedPodcasts;
+        this.search = search;
         this.lastTarget = lastTarget;
+        this.artwork = artwork;
         this.logger = logger;
         machine = new PlaybackStateMachine();
         machine.StateChanged += OnMachineStateChanged;
@@ -109,6 +130,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         Log.LogPlayRequested(logger);
         Current = station;
         CurrentEpisode = null;
+        currentArtworkUrl = null;
         lastTarget.Save(station);
         RequestPostNotificationsOnce();
         machine.BeginPlay();
@@ -121,7 +143,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         Log.LogPlayRequested(logger);
         Current = null;
         CurrentEpisode = episode;
-        lastTarget.Save(episode, null); // PlayEpisodeAsync replaces it with the resolved url once it has one.
+        currentArtworkUrl = null;
+        lastTarget.Save(episode, null, null); // PlayEpisodeAsync replaces it with the resolved url and artwork url once it has them.
         RequestPostNotificationsOnce();
         machine.BeginPlay();
         var cts = NewRetryCts();
@@ -283,7 +306,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
                 if (resolved is string url)
                 {
-                    StartPlayback(player, station.Name, url);
+                    StartPlayback(player, station.Name, url, station.Favicon);
+                    _ = ApplyStationArtworkAsync(station, url, token);
                     return;
                 }
 
@@ -292,7 +316,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                 if (IsAbsoluteHttpUrl(station.StreamUrl))
                 {
                     Log.LogStreamResolveFallback(logger, resolved is ReadFailed resolveFailed ? resolveFailed.Reason ?? "Unknown error" : "Unknown error", station.StationUuid);
-                    StartPlayback(player, station.Name, station.StreamUrl);
+                    StartPlayback(player, station.Name, station.StreamUrl, station.Favicon);
+                    _ = ApplyStationArtworkAsync(station, station.StreamUrl, token);
                     return;
                 }
             }
@@ -363,13 +388,14 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private async Task PlayEpisodeAsync(PodcastEpisode episode, CancellationToken token)
     {
         var url = await downloads.ResolvePlaybackUrlAsync(episode); // Local-first: the file when downloaded, else the stream.
-        lastTarget.Save(episode, url); // Keep the resolved url so a session restored after process death plays local-first too.
+        lastTarget.Save(episode, url, null); // Keep the resolved url so a session restored after process death plays local-first too; the artwork pipeline adds its url once it resolves one.
+        _ = ApplyEpisodeArtworkAsync(episode, url, token); // Fire-and-forget: audio start never waits on the artwork.
         while (true)
         {
             var player = EnsurePlayer();
             if (player is not null)
             {
-                StartPlayback(player, episode.Title, url);
+                StartPlayback(player, episode.Title, url, currentArtworkUrl);
                 return;
             }
 
@@ -417,9 +443,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
     }
 
-    private void StartPlayback(IExoPlayer player, string title, string url)
+    private void StartPlayback(IExoPlayer player, string title, string url, string? artworkUrl)
     {
-        using var item = BuildMediaItem(title, url);
+        // The cached artwork of a previous play of the same target is there already; a first play applies
+        // its art later, when the download lands (or carries on without it).
+        using var item = BuildMediaItem(title, url, artwork.LoadCached(artworkUrl));
         if (item is null)
         {
             return;
@@ -434,11 +462,19 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     }
 
     /// <summary>The MediaItem playback and the session's resumption both present: title metadata over the
-    /// resolved url. The caller owns and disposes the result.</summary>
-    internal static MediaItem? BuildMediaItem(string title, string url)
+    /// resolved url, plus the artwork bytes when the caller has them — the notification shows those, while
+    /// without bytes the audio file's embedded ID3 art keeps showing. The caller owns and disposes the result.</summary>
+    internal static MediaItem? BuildMediaItem(string title, string url, byte[]? artwork = null)
     {
         using var metadataBuilder = new MediaMetadata.Builder();
         metadataBuilder.SetTitle(title);
+        if (artwork is { Length: > 0 })
+        {
+            // MaybeSetArtworkData, the int overload of setArtworkData: on a fresh builder the artwork is
+            // unset, so it always sets, and Java.Lang.Integer — the boxed form — is obsolete in the binding.
+            _ = metadataBuilder.MaybeSetArtworkData(artwork, FrontCoverPictureType);
+        }
+
         using var itemBuilder = new MediaItem.Builder();
         _ = itemBuilder.SetUri(ToUri(url));
         _ = itemBuilder.SetMediaMetadata(metadataBuilder.Build());
@@ -467,13 +503,14 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         {
             Current = station;
             CurrentEpisode = null;
-            item = BuildMediaItem(station.Name, station.StreamUrl);
+            item = BuildMediaItem(station.Name, station.StreamUrl, artwork.LoadCached(station.Favicon));
         }
         else if (target.Episode is { } episode)
         {
             Current = null;
             CurrentEpisode = episode;
-            item = BuildMediaItem(episode.Title, target.EpisodePlaybackUrl ?? episode.EnclosureUrl);
+            currentArtworkUrl = target.ArtworkUrl;
+            item = BuildMediaItem(episode.Title, target.EpisodePlaybackUrl ?? episode.EnclosureUrl, artwork.LoadCached(target.ArtworkUrl));
         }
         else
         {
@@ -486,6 +523,121 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
 
         return player;
+    }
+
+    /// <summary>The cached artwork bytes for the url, for the session's resumption to present; null when
+    /// nothing is cached, so the resumption carries on without explicit artwork.</summary>
+    internal byte[]? LoadCachedArtwork(string? url) => artwork.LoadCached(url);
+
+    /// <summary>The episode's show artwork url: the saved show with the same id when it carries one, else an
+    /// iTunes lookup; null when the show has no artwork or the lookup fails.</summary>
+    private async Task<string?> ResolveArtworkUrlAsync(string showId, CancellationToken token)
+    {
+        try
+        {
+            foreach (var show in await savedPodcasts.GetSavedAsync())
+            {
+                if (show.Id == showId && show.ArtworkUrl is { Length: > 0 } url)
+                {
+                    return url;
+                }
+            }
+
+            var lookup = await search.GetShowAsync(showId, token);
+            return lookup is PodcastShow found ? found.ArtworkUrl : null;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception)
+        {
+            // The show's artwork could not be found: the notification carries on without it.
+            return null;
+        }
+    }
+
+    /// <summary>Resolves the episode's show artwork url, persists it with the target, downloads the artwork
+    /// and applies it to the playing item; any failure leaves the notification without explicit artwork. The
+    /// item it applies carries the same url the episode plays from, so Media3 updates the metadata in place
+    /// and the notification refreshes without interrupting playback.</summary>
+    private async Task ApplyEpisodeArtworkAsync(PodcastEpisode episode, string playbackUrl, CancellationToken token)
+    {
+        var artworkUrl = await ResolveArtworkUrlAsync(episode.ShowId, token);
+        if (artworkUrl is null)
+        {
+            return;
+        }
+
+        lock (sync)
+        {
+            if (CurrentEpisode != episode)
+            {
+                return;
+            }
+
+            currentArtworkUrl = artworkUrl;
+        }
+
+        lastTarget.Save(episode, playbackUrl, artworkUrl);
+
+        var bytes = await artwork.LoadAsync(artworkUrl, token);
+        if (bytes is null)
+        {
+            return;
+        }
+
+        PostApplyArtwork(episode, null, episode.Title, playbackUrl, bytes);
+    }
+
+    /// <summary>Downloads the station's favicon and applies it to the playing item; a station without one,
+    /// or a failed download, leaves the notification without explicit artwork.</summary>
+    private async Task ApplyStationArtworkAsync(Station station, string streamUrl, CancellationToken token)
+    {
+        var bytes = await artwork.LoadAsync(station.Favicon, token);
+        if (bytes is null)
+        {
+            return;
+        }
+
+        PostApplyArtwork(null, station, station.Name, streamUrl, bytes);
+    }
+
+    /// <summary>Posts the apply to the player's thread, the way Seek does: Media3 throws when a Player is
+    /// touched off the thread it was built on, and the download lands on whatever thread the fetch ended on.
+    /// A play that has moved on since the download started skips the apply; the cached bytes then reach the
+    /// next start through <see cref="StartPlayback"/>.</summary>
+    private void PostApplyArtwork(PodcastEpisode? episode, Station? station, string title, string url, byte[] bytes)
+    {
+        var handler = positionHandler;
+        if (handler is null)
+        {
+            return;
+        }
+
+        _ = handler.Post(new ApplyArtworkRunnable(this, episode, station, title, url, bytes));
+    }
+
+    private void OnApplyArtwork(PodcastEpisode? episode, Station? station, string title, string url, byte[] bytes)
+    {
+        lock (sync)
+        {
+            if (player is null)
+            {
+                return;
+            }
+
+            if (episode is not null ? CurrentEpisode != episode : Current != station)
+            {
+                return;
+            }
+
+            using var item = BuildMediaItem(title, url, bytes);
+            if (item is not null)
+            {
+                player.ReplaceMediaItem(0, item);
+            }
+        }
     }
 
     /// <summary>An episode plays from its downloaded file or from the stream; Media3 takes a file as a file://
@@ -706,6 +858,28 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
 
         public void Run() => owner.OnSeek(positionMs);
+    }
+
+    private sealed class ApplyArtworkRunnable : Java.Lang.Object, Java.Lang.IRunnable
+    {
+        private readonly Media3StationPlayer owner;
+        private readonly PodcastEpisode? episode;
+        private readonly Station? station;
+        private readonly string title;
+        private readonly string url;
+        private readonly byte[] bytes;
+
+        public ApplyArtworkRunnable(Media3StationPlayer owner, PodcastEpisode? episode, Station? station, string title, string url, byte[] bytes)
+        {
+            this.owner = owner;
+            this.episode = episode;
+            this.station = station;
+            this.title = title;
+            this.url = url;
+            this.bytes = bytes;
+        }
+
+        public void Run() => owner.OnApplyArtwork(episode, station, title, url, bytes);
     }
 
     private static partial class Log

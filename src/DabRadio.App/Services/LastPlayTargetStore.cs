@@ -9,7 +9,10 @@ namespace DabRadio.App.Services;
 /// <param name="EpisodePlaybackUrl">The episode's playback url resolved at play time — its downloaded file when
 /// one existed, else the enclosure — or null (an old envelope, or a play whose resolution had not finished);
 /// a null falls back to the episode's enclosure url on restore.</param>
-public sealed record LastPlayTarget(Station? Station, PodcastEpisode? Episode, string? EpisodePlaybackUrl);
+/// <param name="ArtworkUrl">The episode's show artwork url resolved at play time, or null (a station target, an
+/// old envelope, or a play whose artwork had not been resolved); resumption presents the cached artwork for it
+/// when there is one.</param>
+public sealed record LastPlayTarget(Station? Station, PodcastEpisode? Episode, string? EpisodePlaybackUrl, string? ArtworkUrl);
 
 /// <summary>
 /// Keeps the last play target in MAUI preferences, so a session recreated after process death can restore it
@@ -34,8 +37,8 @@ public sealed class LastPlayTargetStore
             var envelope = JsonSerializer.Deserialize<Envelope>(saved);
             return envelope?.Kind switch
             {
-                "station" => envelope.Station is { } station ? new LastPlayTarget(station, null, null) : null,
-                "episode" => envelope.Episode is { } episode ? new LastPlayTarget(null, episode, envelope.Url) : null,
+                "station" => envelope.Station is { } station ? new LastPlayTarget(station, null, null, null) : null,
+                "episode" => envelope.Episode is { } episode ? new LastPlayTarget(null, episode, envelope.Url, envelope.ArtworkUrl) : null,
                 _ => null,
             };
         }
@@ -47,7 +50,7 @@ public sealed class LastPlayTargetStore
 
     public void Save(Station station) => Preferences.Set(Key, JsonSerializer.Serialize(new Envelope { Kind = KindStation, Station = station }));
 
-    public void Save(PodcastEpisode episode, string? playbackUrl) => Preferences.Set(Key, JsonSerializer.Serialize(new Envelope { Kind = KindEpisode, Episode = episode, Url = playbackUrl }));
+    public void Save(PodcastEpisode episode, string? playbackUrl, string? artworkUrl) => Preferences.Set(Key, JsonSerializer.Serialize(new Envelope { Kind = KindEpisode, Episode = episode, Url = playbackUrl, ArtworkUrl = artworkUrl }));
 
     private const string KindStation = "station";
     private const string KindEpisode = "episode";
@@ -63,5 +66,9 @@ public sealed class LastPlayTargetStore
         /// <summary>The episode's resolved playback url (the downloaded file when one exists); absent on
         /// station envelopes and on envelopes saved before this field, which fall back to the enclosure.</summary>
         public string? Url { get; set; }
+
+        /// <summary>The episode's resolved show artwork url; absent on station envelopes and on envelopes saved
+        /// before this field, which present no explicit artwork.</summary>
+        public string? ArtworkUrl { get; set; }
     }
 }
