@@ -7,7 +7,7 @@
 
     <Story Name="Loaded">
         <Description>
-            <p>The six row states at rest, newest first: queued, downloading ("Downloading · X%" detail, no ring), in progress (the "X min left" aside), downloaded (⬇), watched (✓) and fresh. Watched and downloaded never coexist: marking watched deletes the file. The top bar's tick marks the whole show watched.</p>
+            <p>The six row states at rest, newest first: queued, downloading ("Downloading · X%" detail, no ring), in progress (the "X min left" aside), downloaded (⬇), watched (✓) and fresh. Watched and downloaded never coexist: marking watched deletes the file. The top bar's tick marks the whole show watched and its star saves the show — filled here, as the seeded show is.</p>
         </Description>
         <Template>
             <PodcastEpisodesView
@@ -18,6 +18,7 @@
                 DownloadingId="ep-118"
                 Percent="42"
                 QueuedIds="@QueuedEpisodes"
+                IsFavourite="true"
                 OnBack="_ => { }"
                 OnRetry="_ => { }"
                 OnPick="_ => { }"
@@ -26,7 +27,8 @@
                 OnRemove="_ => { }"
                 OnMarkAllWatched="_ => { }"
                 OnMarkWatched="_ => { }"
-                OnUnmarkWatched="_ => { }" />
+                OnUnmarkWatched="_ => { }"
+                OnToggleFavourite="_ => { }" />
         </Template>
     </Story>
 
@@ -44,6 +46,7 @@
                 DownloadingId="ep-118"
                 Percent="42"
                 QueuedIds="@QueuedEpisodes"
+                IsFavourite="false"
                 OnBack="_ => { }"
                 OnRetry="_ => { }"
                 OnPick="_ => { }"
@@ -52,7 +55,8 @@
                 OnRemove="_ => { }"
                 OnMarkAllWatched="_ => { }"
                 OnMarkWatched="_ => { }"
-                OnUnmarkWatched="_ => { }" />
+                OnUnmarkWatched="_ => { }"
+                OnToggleFavourite="_ => { }" />
         </Template>
     </Story>
 
@@ -64,6 +68,7 @@
             <PodcastEpisodesView
                 Show="@SampleData.PodcastStateShow"
                 Episodes="@SampleData.PodcastChunkedEpisodes"
+                IsFavourite="false"
                 OnBack="_ => { }"
                 OnRetry="_ => { }"
                 OnPick="_ => { }"
@@ -72,7 +77,8 @@
                 OnRemove="_ => { }"
                 OnMarkAllWatched="_ => { }"
                 OnMarkWatched="_ => { }"
-                OnUnmarkWatched="_ => { }" />
+                OnUnmarkWatched="_ => { }"
+                OnToggleFavourite="_ => { }" />
         </Template>
     </Story>
 

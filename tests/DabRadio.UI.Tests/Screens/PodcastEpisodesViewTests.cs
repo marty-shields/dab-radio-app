@@ -375,6 +375,81 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
+    public void top_bar_shows_the_tick_then_the_star_flush_right()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes));
+
+        var buttons = cut.FindAll("[data-testid=mark-all-watched], [data-testid=favourite]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(buttons.Select(b => b.GetAttribute("data-testid")),
+                Is.EqualTo(new[] { "mark-all-watched", "favourite" }), "the tick leads the top bar's actions, the star follows, flush right");
+        });
+    }
+
+    [Test]
+    public async Task star_shows_save_show_and_toggles()
+    {
+        var toggled = 0;
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.OnToggleFavourite, () => toggled++));
+        var star = Context.Render<Icon>(p => p.Add(x => x.Name, IconName.Star));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save show"));
+            Assert.That(cut.Find("[data-testid=favourite] svg path").GetAttribute("d"),
+                Is.EqualTo(star.Find("svg path").GetAttribute("d")), "the kit's star glyph, IconName.Star");
+        });
+
+        await cut.Find("[data-testid=favourite]").ClickAsync();
+
+        Assert.That(toggled, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void star_filled_when_the_show_is_saved()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.IsFavourite, true));
+        var starFilled = Context.Render<Icon>(p => p.Add(x => x.Name, IconName.StarFilled));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
+            Assert.That(cut.Find("[data-testid=favourite] svg path").GetAttribute("d"),
+                Is.EqualTo(starFilled.Find("svg path").GetAttribute("d")), "the kit's filled star glyph, IconName.StarFilled");
+        });
+    }
+
+    [Test]
+    public void star_hidden_while_loading_failed_or_empty()
+    {
+        var loading = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Loading, true));
+        var failed = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Failed, true));
+        var empty = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, []));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loading.FindAll("[data-testid=favourite]"), Is.Empty, "no list, no star");
+            Assert.That(failed.FindAll("[data-testid=favourite]"), Is.Empty);
+            Assert.That(empty.FindAll("[data-testid=favourite]"), Is.Empty);
+        });
+    }
+
+    [Test]
     public void tick_hidden_while_loading_failed_or_empty()
     {
         var loading = Context.Render<PodcastEpisodesView>(p => p

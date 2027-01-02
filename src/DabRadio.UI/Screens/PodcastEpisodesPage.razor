@@ -15,10 +15,11 @@
 
 <PodcastEpisodesView Show="@show" Episodes="@episodes" Progress="@progress" Loading="@loading" Failed="@failed"
                      DownloadingId="@Downloader.ActiveId" Percent="@Downloader.Percent" QueuedIds="@Downloader.QueuedIds"
-                     Downloads="@downloads" MarkingAll="@markingAll"
+                     Downloads="@downloads" MarkingAll="@markingAll" IsFavourite="@IsFavourite"
                      OnRetry="@LoadAsync" OnBack="@(() => Nav.NavigateTo("/podcasts"))" OnPick="@Pick"
                      OnDownload="@Download" OnCancel="@Cancel" OnRemove="@Remove"
-                     OnMarkAllWatched="@MarkAllWatched" OnMarkWatched="@MarkWatched" OnUnmarkWatched="@UnmarkWatched" />
+                     OnMarkAllWatched="@MarkAllWatched" OnMarkWatched="@MarkWatched" OnUnmarkWatched="@UnmarkWatched"
+                     OnToggleFavourite="@ToggleFavouriteAsync" />
 
 @code {
     /// <summary>The show the route names; the framework binds it from the URL.</summary>
@@ -87,6 +88,33 @@
         }
 
         loading = false;
+    }
+
+    private bool IsFavourite => show is { } s && saved.Any(x => x.Id == s.Id);
+
+    /// <summary>The top bar's star toggles the whole show's saved state, from the records at hand — no iTunes
+    /// lookup — and re-reads the saved list so the star and the Podcasts tab's Favourites group follow.</summary>
+    private async Task ToggleFavouriteAsync()
+    {
+        if (show is not { } s)
+        {
+            return;
+        }
+
+        if (saved.FirstOrDefault(x => x.Id == s.Id) is { } existing)
+        {
+            await Saved.RemoveAsync(existing);
+        }
+        else
+        {
+            await Saved.SaveAsync(s);
+        }
+
+        saved = await Saved.GetSavedAsync();
+        if (!disposed)
+        {
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     /// <summary>Plays the tapped episode — resuming at its saved place, or past its end marking it watched with a
