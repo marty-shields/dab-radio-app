@@ -304,6 +304,51 @@ public class PodcastPageTests : ComponentTestBase
         await WaitForRendererAsync();
 
         Assert.That(PodcastSearch.Lookups, Is.EqualTo(1), "re-renders and position ticks do not look the show up again");
+
+        // The sample's second show has no artwork, so the test gives the fake one to answer the next lookup with.
+        var hackingShow = SampleData.PodcastShows[1] with { ArtworkUrl = "https://static.example/hacking.png" };
+        PodcastSearch.Show = hackingShow;
+        Player.Show(Episode with { Id = "ep-201", ShowId = "show-hacking", ShowName = "Hacking Software" });
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PodcastSearch.Lookups, Is.EqualTo(2), "a different show is looked up once, not kept unresolvable");
+            Assert.That(cut.Find("[data-testid=now-playing] .art img").GetAttribute("src"), Is.EqualTo(hackingShow.ArtworkUrl), "the card follows the playing episode to the new show's art");
+        });
+    }
+
+    [Test]
+    public async Task Card_DropsTheArtwork_WhenTheEpisodeMovesOnMidLookup()
+    {
+        Player.Show(Episode); // The Daily Build, which has artwork.
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+        Assert.That(cut.Find("[data-testid=now-playing] .art img").GetAttribute("src"), Is.EqualTo(Show.ArtworkUrl), "the first show's artwork is on the card");
+
+        var gate = new TaskCompletionSource<PodcastShow?>();
+        PodcastSearch.LookupGate = gate;
+        Player.Show(Episode with { Id = "ep-201", ShowId = "show-hacking", ShowName = "Hacking Software" });
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PodcastSearch.Lookups, Is.EqualTo(2), "the switch looks the new show up");
+            Assert.That(cut.FindAll("[data-testid=now-playing] .art img"), Is.Empty, "the switch clears the previous show's artwork while the new lookup runs");
+        });
+
+        Player.Show(Episode with { Id = "ep-202", ShowId = "show-unscripted", ShowName = "Software Unscripted" });
+        await WaitForRendererAsync();
+        Assert.That(PodcastSearch.Lookups, Is.EqualTo(3), "the second switch answers from the sample without a gate");
+
+        gate.SetResult(Show); // The abandoned lookup lands late, with the first show's artwork.
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid=now-playing] .art img"), Is.Empty, "the abandoned show's late artwork is dropped, never rendered");
+            Assert.That(cut.Find("[data-testid=now-playing] .art svg"), Is.Not.Null, "the icon stands in for the current show, which has no artwork");
+        });
     }
 
     [Test]

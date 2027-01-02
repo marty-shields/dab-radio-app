@@ -22,6 +22,10 @@ public sealed class FakePodcastSearchClient : IPodcastSearchClient
     /// <summary>True when the next lookup fails; the star then logs and saves nothing.</summary>
     public bool LookupFails { get; set; }
 
+    /// <summary>When set, the next lookup waits for this task and answers with its result (null reading as a failure),
+    /// so a test can hold a lookup in flight, switch episodes, and decide when and with what it lands.</summary>
+    public TaskCompletionSource<PodcastShow?>? LookupGate { get; set; }
+
     /// <summary>The term the pages searched last, or null when they searched nothing.</summary>
     public string? LastTerm { get; private set; }
 
@@ -44,6 +48,12 @@ public sealed class FakePodcastSearchClient : IPodcastSearchClient
     public Task<ReadResult<PodcastShow>> GetShowAsync(string showId, CancellationToken cancellationToken = default)
     {
         Lookups++;
+        if (LookupGate is { } gate)
+        {
+            LookupGate = null; // One lookup waits; the rest answer as usual.
+            return GatedLookupAsync(gate, cancellationToken);
+        }
+
         if (LookupFails)
         {
             return Task.FromResult(new ReadResult<PodcastShow>(new ReadFailed()));
@@ -51,5 +61,11 @@ public sealed class FakePodcastSearchClient : IPodcastSearchClient
 
         var show = Show ?? SampleData.PodcastShows.FirstOrDefault(s => s.Id == showId);
         return Task.FromResult(show is null ? new ReadResult<PodcastShow>(new ReadFailed()) : new ReadResult<PodcastShow>(show));
+    }
+
+    private async Task<ReadResult<PodcastShow>> GatedLookupAsync(TaskCompletionSource<PodcastShow?> gate, CancellationToken cancellationToken)
+    {
+        var gated = await gate.Task.WaitAsync(cancellationToken);
+        return gated is null ? new ReadResult<PodcastShow>(new ReadFailed()) : new ReadResult<PodcastShow>(gated);
     }
 }

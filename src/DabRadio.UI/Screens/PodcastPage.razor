@@ -63,6 +63,7 @@
         }
 
         artworkShowId = episode.ShowId; // Claimed up front, so re-renders and position ticks never look the show up twice.
+        artworkUrl = null; // The previous show's art must not linger on the new show's card: the icon stands in until this lookup lands.
         _ = LoadArtworkAsync(episode.ShowId);
     }
 
