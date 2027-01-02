@@ -60,6 +60,9 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private long cachedPositionMs;
     private long cachedDurationMs;
 
+    // The last state the position tick re-published; see OnPositionCacheTick for why the tick re-publishes.
+    private PlayerState lastPublishedState;
+
     /// <summary>The playing episode's resolved show artwork url, set once the artwork pipeline resolves it, so
     /// a (re)start can present the cached artwork; null for a station or before the resolution lands.</summary>
     private string? currentArtworkUrl;
@@ -84,6 +87,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         this.logger = logger;
         machine = new PlaybackStateMachine();
         machine.StateChanged += OnMachineStateChanged;
+        lastPublishedState = machine.State;
     }
 
     public Station? Current { get; private set; }
@@ -795,6 +799,18 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         if (changed)
         {
             PositionChanged?.Invoke();
+        }
+
+        // A screen hears a state change only through StateChanged, and one delivery lost in interop would
+        // otherwise leave it on the old state for good — on a device the retry window closed into Failed
+        // and the home screen stayed on Buffering. The tick re-publishes any state the machine has moved
+        // to since the last publication, once per move; a screen that saw the event re-renders the same
+        // state, and the progress tracker's state-change save is idempotent.
+        var state = machine.State;
+        if (state != lastPublishedState)
+        {
+            lastPublishedState = state;
+            StateChanged?.Invoke();
         }
     }
 

@@ -46,6 +46,22 @@ public class Media3StationPlayerTests
                 "The event is raised in exactly one place.");
         });
 
+    // A screen hears a state change only through the player's StateChanged event, and on a device one
+    // delivery was lost: the dead-stream retry window closed into Failed, the home screen never saw the
+    // event and stayed on Buffering. The position tick re-publishes any state the machine has moved to
+    // since the last publication, so a lost delivery recovers within one tick instead of for good.
+    [Test]
+    public void Position_tick_re_publishes_a_state_the_event_path_may_have_lost() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("if (state != lastPublishedState)"),
+                "The tick compares the machine's state against the last published one.");
+            Assert.That(OccurrencesOf("lastPublishedState = state;"), Is.EqualTo(1),
+                "The tick re-publishes a moved-to state once, marking it published as it re-raises it.");
+            Assert.That(OccurrencesOf("StateChanged?.Invoke()"), Is.EqualTo(2),
+                "The machine's own event still raises StateChanged, and the tick re-raises a state a lost delivery missed.");
+        });
+
     // The card's play button, the episode list and a session's media-button restore all reach the episode
     // through Play(PodcastEpisode), so the resumption lives here: every entry point starts it at its saved
     // position, on the player's thread-safe seek path.
