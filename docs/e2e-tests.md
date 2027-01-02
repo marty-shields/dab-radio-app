@@ -23,6 +23,7 @@ Running the E2E suite on a phone or an emulator, and where the results go. Set u
 - `@release`: also runs on the Release build. These are the `@smoke` scenarios.
 - `@upgrade-seed`: the upgrade check's first half, run on the previous APK by `upgrade-e2e.sh`; the shards skip it.
 - `@upgrade`: the upgrade check's second half, run over the previous APK by `upgrade-e2e.sh` and `release-e2e.yml`; the shards skip it.
+- `@ignore`: Reqnroll's skip tag — the scenario stays in the codebase but every run skips it. One scenario carries it: theme persistence, deferred pending the kit's durable theme persistence ([app-ui-kit#102](https://github.com/marty-shields/app-ui-kit/issues/102); re-add per [dab-radio-app#28](https://github.com/marty-shields/dab-radio-app/issues/28)).
 
 The upgrade check's seed and verification scenarios are in this repo: `UpgradeSeed.feature` (`@upgrade-seed`) and `Upgrade.feature` (`@upgrade`); see [The upgrade check](#the-upgrade-check).
 
@@ -55,7 +56,7 @@ The scenarios that need them:
 - **Favourites**: the Favourites feature seeds the device with a station list and no last station (so it never waits on radio-browser.info, and Home starts empty), picks the first station, stars it and asserts Stations lists it under "Favourites" and leaves it out of its letter group, then un-stars it and checks the group is gone; run them on an emulator.
 - **Stations search**: the Stations feature seeds the list, opens Stations and types into the search field; the filter is live, so the scenario only waits for the narrowed list — the row that remains is the seeded station the search text matches.
 - **Podcast search**: the PodcastSearch feature goes Home → Podcasts tab → Search button, types a term into the iTunes search and submits it with Enter, opens the first result and waits for its episode rows. No seed serves search results, so this scenario — and the episode screen's feed fetch behind it — runs against the real iTunes API and podcast host; it needs the emulator's network and fails when that is down.
-- **Theme persistence**: the Settings feature picks Dark in Settings, restarts the app (force-stop, then launch) and reopens Settings; the theme choice lives in the WebView's own storage, so the Dark radio must still be checked.
+- **Theme persistence**: deferred (`@ignore`, so every run skips it): the Settings feature picks Dark in Settings, restarts the app (force-stop, then launch) and reopens Settings; the theme choice lives in the WebView's own storage, whose disk commit is async and lost to the force-stop ~1–2 s after the choice, so the scenario races the kit's `ThemeService` persistence ([app-ui-kit#102](https://github.com/marty-shields/app-ui-kit/issues/102)). Re-add it once the kit persists themes durably ([dab-radio-app#28](https://github.com/marty-shields/dab-radio-app/issues/28)).
 
 ## The upgrade check
 `upgrade-e2e.sh <previous apk> <tries>` runs it in two halves, so this commit's steps never drive the last release's screens. A change to a screen's selectors can't fail it.
