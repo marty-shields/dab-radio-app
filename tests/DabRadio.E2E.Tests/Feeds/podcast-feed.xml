@@ -6,7 +6,8 @@
   silent enclosure gives the tracker a real position to save, the in-progress row its "4 min left", and the download
   scenarios a real file to fetch; itunes:duration 05:00 is what the now-playing card shows. Episode Four's enclosure
   is the rate-limited /slow.wav the stream server answers slowly, so its row stays in "Downloading" long enough for
-  the cancel scenario to observe it and cancel it.
+  the cancel scenario to observe it and cancel it. The show carries 15 episodes so the list overflows the screen and
+  rows pass under the snackbar, which the occlusion scenario checks.
 -->
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
   <channel>
@@ -39,6 +40,83 @@
       <guid>e2e-ep-4</guid>
       <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
       <enclosure url="http://127.0.0.1:8765/slow.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Five</title>
+      <guid>e2e-ep-5</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Six</title>
+      <guid>e2e-ep-6</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Seven</title>
+      <guid>e2e-ep-7</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Eight</title>
+      <guid>e2e-ep-8</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Nine</title>
+      <guid>e2e-ep-9</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Ten</title>
+      <guid>e2e-ep-10</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Eleven</title>
+      <guid>e2e-ep-11</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Twelve</title>
+      <guid>e2e-ep-12</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Thirteen</title>
+      <guid>e2e-ep-13</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Fourteen</title>
+      <guid>e2e-ep-14</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
+      <itunes:duration>05:00</itunes:duration>
+    </item>
+    <item>
+      <title>E2E Episode Fifteen</title>
+      <guid>e2e-ep-15</guid>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="http://127.0.0.1:8765/silence.wav" type="audio/wav" />
       <itunes:duration>05:00</itunes:duration>
     </item>
   </channel>
