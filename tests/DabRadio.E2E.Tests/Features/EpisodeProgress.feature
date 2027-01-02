@@ -51,6 +51,7 @@ Feature: Episode Progress
     When I play the episode "E2E Episode One"
     Then the progress bar's elapsed is past "0:00"
     When I stop playback
+    Then the app saves the progress of "E2E Episode One"
     When I open the seeded podcast
     Then the row of "E2E Episode One" shows "min left"
 

@@ -177,7 +177,17 @@ public sealed partial class PlaybackSessionService : MediaSessionService
             return result ?? throw new Java.Lang.UnsupportedOperationException("No last play target to resume");
         }
 
-        public Java.Lang.Object? Get(long timeout, TimeUnit? unit) => Get();
+        // The episode branch's future completes asynchronously, so the timed get waits on the task instead of
+        // blocking on its result: past the deadline it throws, as Media3 expects of a timed get.
+        public Java.Lang.Object? Get(long timeout, TimeUnit? unit)
+        {
+            if (!completion.Task.Wait((int)unit!.ToMillis(timeout)))
+            {
+                throw new Java.Util.Concurrent.TimeoutException();
+            }
+
+            return Get();
+        }
 
         public void AddListener(IRunnable runner, IExecutor executor) =>
             completion.Task.ContinueWith(_ => executor.Execute(runner));

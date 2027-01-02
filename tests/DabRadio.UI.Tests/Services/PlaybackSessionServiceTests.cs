@@ -51,6 +51,8 @@ public class PlaybackSessionServiceTests
                 "A watched row keeps no position, so a watched episode resumes at 0.");
             Assert.That(Source, Does.Contain("SetResult(new MediaSession.MediaItemsWithStartPosition(new[] { item }, positionMs, 0)"),
                 "The resolved position becomes the resumed item's start position.");
+            Assert.That(Source, Does.Contain("(int)(saved.PositionSeconds * 1000)"),
+                "The stored seconds become milliseconds; dropping the arithmetic would resume every episode at 0.");
         });
 
     // A live stream keeps no position: the station path answers at 0 without a progress-store read.
@@ -62,5 +64,17 @@ public class PlaybackSessionServiceTests
                 "The station (and any non-episode target) resumes at 0, straight away.");
             Assert.That(Source, Does.Contain("target is { Episode: { } resumedEpisode } && progress is not null"),
                 "Only the episode branch resolves a saved position; the station's answer needs no store read.");
+        });
+
+    // The episode branch's future completes asynchronously, so a timed get that ignored its timeout could
+    // block past the deadline; past it the get throws, as Media3 expects of a timed get.
+    [Test]
+    public void Timed_Get_Honours_Its_Timeout() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("completion.Task.Wait("),
+                "The timed get waits on the future's task instead of blocking on its result.");
+            Assert.That(Source, Does.Contain("Java.Util.Concurrent.TimeoutException"),
+                "A wait past the deadline throws, instead of blocking until the result lands.");
         });
 }
