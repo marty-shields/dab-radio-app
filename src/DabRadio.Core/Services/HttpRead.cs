@@ -1,14 +1,16 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace DabRadio.Core.Services;
 
-/// <summary>Guards shared by the podcast HTTP clients: a byte cap on response bodies and an http(s)-only url check.</summary>
-internal static class HttpRead
+/// <summary>Guards shared by the HTTP readers: a byte cap on response bodies and an http(s)-only url check.</summary>
+public static class HttpRead
 {
     /// <summary>An iTunes search page or a podcast RSS feed is far below this; past it the response is not what we asked for.</summary>
     internal const int MaxBodyBytes = 10 * 1024 * 1024;
 
-    internal static bool IsHttpUrl(string? url) =>
+    /// <summary>Absolute and http or https, case-normalised by <see cref="Uri"/>; false for null, empty or whitespace.</summary>
+    public static bool IsHttpUrl([NotNullWhen(true)] string? url) =>
         !string.IsNullOrWhiteSpace(url) && Uri.TryCreate(url, UriKind.Absolute, out var uri)
         && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 

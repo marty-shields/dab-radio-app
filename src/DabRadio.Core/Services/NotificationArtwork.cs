@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DabRadio.App.Services;
+namespace DabRadio.Core.Services;
 
 /// <summary>
 /// The show artwork and station favicons a media notification shows, fetched best-effort: any failure — a
@@ -21,9 +21,15 @@ public sealed class NotificationArtwork : IDisposable
     private readonly HttpClient http;
 
     public NotificationArtwork(string cacheDirectory)
+        : this(new HttpClientHandler(), cacheDirectory)
+    {
+    }
+
+    /// <param name="handler">The download transport; tests swap in a fake, the app uses the default handler.</param>
+    internal NotificationArtwork(HttpMessageHandler handler, string cacheDirectory)
     {
         this.cacheDirectory = cacheDirectory;
-        http = new HttpClient { Timeout = DownloadTimeout };
+        http = new HttpClient(handler) { Timeout = DownloadTimeout };
     }
 
     /// <summary>The cached artwork bytes for the url, or null when nothing is cached or the cache can't be read.</summary>
@@ -49,7 +55,7 @@ public sealed class NotificationArtwork : IDisposable
     /// or null on any failure, including a cancelled <paramref name="cancellationToken"/>.</summary>
     public async Task<byte[]?> LoadAsync(string? url, CancellationToken cancellationToken)
     {
-        if (url is not { Length: > 0 } || !IsHttpUrl(url))
+        if (!HttpRead.IsHttpUrl(url))
         {
             return null;
         }
@@ -91,9 +97,6 @@ public sealed class NotificationArtwork : IDisposable
             return null;
         }
     }
-
-    private static bool IsHttpUrl(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     /// <summary>The cache file for the url: its sha256 hex, so any url — long or with path characters — maps to one safe name.</summary>
     private string CachePath(string url) =>

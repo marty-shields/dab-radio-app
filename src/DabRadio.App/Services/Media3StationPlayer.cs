@@ -239,9 +239,6 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         return error?.Message;
     }
 
-    private static bool IsAbsoluteHttpUrl(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-
     private void FailPlayback(string reason)
     {
         CancelBufferingWatchdog();
@@ -313,7 +310,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
                 // radio-browser's resolve endpoint can fail (site down, station removed) while the
                 // stream URL the list cached still works; fall back to it rather than failing playback.
-                if (IsAbsoluteHttpUrl(station.StreamUrl))
+                if (HttpRead.IsHttpUrl(station.StreamUrl))
                 {
                     Log.LogStreamResolveFallback(logger, resolved is ReadFailed resolveFailed ? resolveFailed.Reason ?? "Unknown error" : "Unknown error", station.StationUuid);
                     StartPlayback(player, station.Name, station.StreamUrl, station.Favicon);
@@ -388,7 +385,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private async Task PlayEpisodeAsync(PodcastEpisode episode, CancellationToken token)
     {
         var url = await downloads.ResolvePlaybackUrlAsync(episode); // Local-first: the file when downloaded, else the stream.
-        lastTarget.Save(episode, url, null); // Keep the resolved url so a session restored after process death plays local-first too; the artwork pipeline adds its url once it resolves one.
+        lastTarget.Save(episode, url, currentArtworkUrl); // Keep the resolved url so a session restored after process death plays local-first too; a retry re-save keeps the artwork url an earlier attempt resolved instead of clearing it until the pipeline resolves one again.
         _ = ApplyEpisodeArtworkAsync(episode, url, token); // Fire-and-forget: audio start never waits on the artwork.
         while (true)
         {
@@ -577,9 +574,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
             }
 
             currentArtworkUrl = artworkUrl;
-        }
 
-        lastTarget.Save(episode, playbackUrl, artworkUrl);
+            // Saved under the same lock as the guard, so a play landing between the two cannot have its
+            // target overwritten by this episode's stale one.
+            lastTarget.Save(episode, playbackUrl, artworkUrl);
+        }
 
         var bytes = await artwork.LoadAsync(artworkUrl, token);
         if (bytes is null)
