@@ -160,6 +160,48 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task Pick_replaces_a_playing_station_and_resumes_at_its_saved_position()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var episode = SampleData.PodcastEpisodes[1]; // Ep 117, 52:00.
+        Progress.Seed(episode, 1200, 3120); // 20 of 52 minutes in.
+        Player.Play(SampleData.Stations[0]); // The radio holds the player.
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=episode-ep-117]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.Null, "playing the episode replaces the tuned station");
+            Assert.That(Player.CurrentEpisode, Is.EqualTo(episode));
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing));
+            Assert.That(Player.Position, Is.EqualTo(TimeSpan.FromSeconds(1200)), "playback resumes where the row left off");
+        });
+    }
+
+    [Test]
+    public async Task Pick_resumes_an_episode_that_gained_a_position_while_playing()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var episode = SampleData.PodcastEpisodes[1]; // Ep 117.
+        Player.Play(episode); // Plays from 0 with no row yet, the cold card's play.
+        Progress.Seed(episode, 1200, 3120); // The tracker's save while it played.
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+
+        cut.Find("[data-testid=episode-ep-117]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.CurrentEpisode, Is.EqualTo(episode));
+            Assert.That(Player.Position, Is.EqualTo(TimeSpan.FromSeconds(1200)), "picking the same episode again resumes where playback left off — it must not restart at 0");
+        });
+    }
+
+    [Test]
     public async Task Pick_past_end_marks_watch_and_toasts()
     {
         await SavedPodcasts.SaveAsync(Show);

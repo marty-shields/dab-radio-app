@@ -38,4 +38,29 @@ public class PlaybackSessionServiceTests
     public void Resumption_Requests_AudioFocus_When_Playing() =>
         Assert.That(Source, Does.Contain("player.RequestResumptionAudioFocus()"),
             "Without it resumed audio plays over other apps unducked.");
+
+    // A media-button resume after process death restarts the episode at 0 when the callback ignores the
+    // progress store; the saved position rides the future's start position instead.
+    [Test]
+    public void Resumption_Resumes_An_Episode_At_Its_Saved_Position() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("GetAsync(episode.Id)"),
+                "The resumption reads the episode's stored row instead of restarting it at 0.");
+            Assert.That(Source, Does.Contain("Watched: false, PositionSeconds: > 0"),
+                "A watched row keeps no position, so a watched episode resumes at 0.");
+            Assert.That(Source, Does.Contain("SetResult(new MediaSession.MediaItemsWithStartPosition(new[] { item }, positionMs, 0)"),
+                "The resolved position becomes the resumed item's start position.");
+        });
+
+    // A live stream keeps no position: the station path answers at 0 without a progress-store read.
+    [Test]
+    public void Resumption_Keeps_A_Station_At_Position_Zero() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("new CompletedFuture(new MediaSession.MediaItemsWithStartPosition(new[] { item }, 0, 0))"),
+                "The station (and any non-episode target) resumes at 0, straight away.");
+            Assert.That(Source, Does.Contain("target is { Episode: { } resumedEpisode } && progress is not null"),
+                "Only the episode branch resolves a saved position; the station's answer needs no store read.");
+        });
 }

@@ -52,12 +52,12 @@ public abstract class ComponentTestBase
     public void CreateContext()
     {
         Context = new BunitContext();
-        Player = new FakeStationPlayer();
         Cache = new FakeStationCache();
         Store = new FakeLastStationStore();
         SavedStations = new SampleSavedStationStore();
         SavedPodcasts = new SampleSavedPodcastStore();
         Progress = new FakeEpisodeProgressStore();
+        Player = new FakeStationPlayer(Progress); // The player resumes episodes from the same store the pages read.
         DownloadStore = new FakeEpisodeDownloadStore();
         Downloader = new FakeEpisodeDownloader { Store = DownloadStore };
         PodcastSearch = new FakePodcastSearchClient();

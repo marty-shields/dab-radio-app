@@ -13,9 +13,10 @@ namespace DabRadio.App.Services;
 /// <summary>
 /// <see cref="IStationPlayer"/> on Media3 ExoPlayer: one player app-wide, so starting an episode stops the
 /// radio and vice versa. It resolves the stream URL per station play and plays episodes local-first — their
-/// downloaded file when one exists, else the enclosure — with audio focus, and retries resolve or playback
-/// failures every five seconds for up to a minute before showing the error. The media notification shows the
-/// episode's show artwork or the station's favicon once they have downloaded, never delaying audio start.
+/// downloaded file when one exists, else the enclosure — resumed at their stored position, with audio focus,
+/// and retries resolve or playback failures every five seconds for up to a minute before showing the error.
+/// The media notification shows the episode's show artwork or the station's favicon once they have downloaded,
+/// never delaying audio start.
 /// </summary>
 public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 {
@@ -23,6 +24,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private readonly IEpisodeDownloadStore downloads;
     private readonly ISavedPodcastStore savedPodcasts;
     private readonly IPodcastSearchClient search;
+    private readonly IEpisodeProgressStore progress;
     private readonly LastPlayTargetStore lastTarget;
     private readonly NotificationArtwork artwork;
     private readonly ILogger<Media3StationPlayer> logger;
@@ -67,6 +69,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         IEpisodeDownloadStore downloads,
         ISavedPodcastStore savedPodcasts,
         IPodcastSearchClient search,
+        IEpisodeProgressStore progress,
         LastPlayTargetStore lastTarget,
         NotificationArtwork artwork,
         ILogger<Media3StationPlayer> logger)
@@ -75,6 +78,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         this.downloads = downloads;
         this.savedPodcasts = savedPodcasts;
         this.search = search;
+        this.progress = progress;
         this.lastTarget = lastTarget;
         this.artwork = artwork;
         this.logger = logger;
@@ -387,12 +391,18 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         var url = await downloads.ResolvePlaybackUrlAsync(episode); // Local-first: the file when downloaded, else the stream.
         lastTarget.Save(episode, url, currentArtworkUrl); // Keep the resolved url so a session restored after process death plays local-first too; a retry re-save keeps the artwork url an earlier attempt resolved instead of clearing it until the pipeline resolves one again.
         _ = ApplyEpisodeArtworkAsync(episode, url, token); // Fire-and-forget: audio start never waits on the artwork.
+        var resumeAt = await SavedPositionAsync(episode); // Every entry point — the list, the card's play button — starts the episode here, so all resume alike.
         while (true)
         {
             var player = EnsurePlayer();
             if (player is not null)
             {
                 StartPlayback(player, episode.Title, url, currentArtworkUrl);
+                if (resumeAt > TimeSpan.Zero)
+                {
+                    Seek(resumeAt); // Posts to the player's thread; ExoPlayer applies the seek as it becomes ready.
+                }
+
                 return;
             }
 
@@ -413,6 +423,17 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                 return;
             }
         }
+    }
+
+    /// <summary>Where the episode's stored row left playback: the saved position when the row is unwatched
+    /// with one, 0 otherwise — a watched or missing row starts at the beginning. The list's past-its-end tap
+    /// marks the row watched before playing, so an episode past its end never resumes there.</summary>
+    private async Task<TimeSpan> SavedPositionAsync(PodcastEpisode episode)
+    {
+        var saved = await progress.GetAsync(episode.Id);
+        return saved is { Watched: false, PositionSeconds: > 0 }
+            ? TimeSpan.FromSeconds(saved.PositionSeconds)
+            : TimeSpan.Zero;
     }
 
     private IExoPlayer? EnsurePlayer()
