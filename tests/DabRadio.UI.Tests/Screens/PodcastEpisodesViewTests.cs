@@ -25,8 +25,7 @@ public class PodcastEpisodesViewTests : ComponentTestBase
         {
             Assert.That(rows, Has.Count.EqualTo(3));
             Assert.That(rows[0].TextContent, Does.Contain("Ep 118: Rethinking the cache"));
-            Assert.That(rows[0].TextContent, Does.Contain("28 Jan 2026"));
-            Assert.That(rows[0].TextContent, Does.Not.Contain("48 min"), "layout A has no duration aside");
+            Assert.That(rows[0].TextContent, Does.Contain("28 Jan 2026 · 48 min"), "the detail combines the published date and the duration");
             Assert.That(cut.FindAll(".aside"), Is.Empty);
             Assert.That(rows.Select(row => row.GetAttribute("data-testid")),
                 Is.EqualTo(new[] { "episode-ep-118", "episode-ep-117", "episode-ep-116" }), "Feed order, newest first.");
@@ -179,7 +178,7 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
-    public void Untouched_row_has_no_duration_aside()
+    public void Untouched_row_keeps_no_resume_aside()
     {
         var progress = new[] { new EpisodeProgressRecord { Id = "ep-118", PositionSeconds = 2160, DurationSeconds = 2880 } };
         var cut = Context.Render<PodcastEpisodesView>(p => p
@@ -189,9 +188,33 @@ public class PodcastEpisodesViewTests : ComponentTestBase
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find("[data-testid=episode-ep-116]").TextContent, Does.Not.Contain("45 min"), "layout A drops the duration aside");
-            Assert.That(cut.FindAll("[data-testid=episode-ep-116] .aside"), Is.Empty);
+            Assert.That(cut.Find("[data-testid=episode-ep-116]").TextContent, Does.Contain("14 Jan 2026 · 45 min"), "the detail carries the published date and duration");
+            Assert.That(cut.FindAll("[data-testid=episode-ep-116] .aside"), Is.Empty, "a row with no saved position keeps no resume aside");
         });
+    }
+
+    [Test]
+    public void Detail_shows_only_the_date_when_the_duration_is_missing()
+    {
+        var episode = SampleData.PodcastEpisodes[0] with { Duration = null };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, [episode]));
+
+        Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Contain("28 Jan 2026"), "the date still shows");
+        Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Not.Contain("·"), "no middot without the duration");
+    }
+
+    [Test]
+    public void Detail_shows_only_the_duration_when_the_date_is_missing()
+    {
+        var episode = SampleData.PodcastEpisodes[0] with { PublishedUtc = null };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, [episode]));
+
+        Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Contain("48 min"), "the duration still shows");
+        Assert.That(cut.Find("[data-testid=episode-ep-118]").TextContent, Does.Not.Contain("·"), "no middot without the date");
     }
 
     [Test]
@@ -562,6 +585,31 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
+    public void lookups_are_not_rebuilt_when_an_unrelated_parameter_changes()
+    {
+        // The progress list is enumerated only when its dictionary rebuilds; a re-render that keeps the
+        // same instance and changes an unrelated parameter must keep the memoized lookup.
+        var progress = new CountingList<EpisodeProgressRecord>
+        {
+            new EpisodeProgressRecord { Id = "ep-118", PositionSeconds = 2160, DurationSeconds = 2880 },
+        };
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress));
+
+        Assert.That(progress.Enumerations, Is.EqualTo(1), "the first render builds the lookup");
+
+        cut.Render(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
+            .Add(x => x.Progress, progress)
+            .Add(x => x.IsFavourite, true));
+
+        Assert.That(progress.Enumerations, Is.EqualTo(1), "an untouched progress list keeps the memoized lookup");
+    }
+
+    [Test]
     public void row_states_resolve_with_three_thousand_episodes()
     {
         var episodes = Episodes(3000);
@@ -690,14 +738,42 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     private static IElement Host(IRenderedComponent<PodcastEpisodesView> cut, string testId) =>
         cut.FindAll("[data-listrow]").Single(h => h.QuerySelector($"[data-testid={testId}]") is not null);
 
+    /// <summary>A read-only list that counts how many times it was enumerated, so a memoization test can tell a
+    /// rebuilt lookup from a kept one.</summary>
+    private sealed class CountingList<T> : IReadOnlyList<T>
+    {
+        private readonly List<T> items = [];
+
+        public int Enumerations { get; private set; }
+
+        public int Count => items.Count;
+
+        public T this[int index] => items[index];
+
+        public void Add(T item) => items.Add(item);
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            Enumerations++;
+            return items.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [Test]
     public void Loading_ShowsTheSpinner()
     {
         var cut = Context.Render<PodcastEpisodesView>(p => p
             .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes)
             .Add(x => x.Loading, true));
 
-        Assert.That(cut.Find("[data-testid=episodes-loading]"), Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=episodes-loading]"), Is.Not.Null);
+            Assert.That(cut.FindAll("[data-testid^=episode-]"), Is.Empty, "Loading replaces the list with the spinner.");
+        });
     }
 
     [Test]

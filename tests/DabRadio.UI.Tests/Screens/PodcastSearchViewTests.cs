@@ -57,9 +57,14 @@ public class PodcastSearchViewTests : ComponentTestBase
     public void Loading_ShowsTheSpinner()
     {
         var cut = Context.Render<PodcastSearchView>(p => p
+            .Add(x => x.Results, SampleData.PodcastShows)
             .Add(x => x.Loading, true));
 
-        Assert.That(cut.Find("[data-testid=podcasts-loading]"), Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=podcasts-loading]"), Is.Not.Null);
+            Assert.That(cut.FindAll("[data-testid^=podcast-show-]"), Is.Empty, "Loading replaces the list with the spinner.");
+        });
     }
 
     [Test]

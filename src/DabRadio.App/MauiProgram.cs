@@ -29,14 +29,21 @@ public static class MauiProgram
         builder.Services.AddCore(
             Path.Combine(FileSystem.AppDataDirectory, "stations.json"),
             Path.Combine(FileSystem.AppDataDirectory, "dab-radio.db3"));
+        // The downloader's client lives in the factory pool with the no-timeout configuration; the factory lambda
+        // keeps its other parameters at the registration site.
+        builder.Services.AddHttpClient(EpisodeDownloader.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
         builder.Services.AddSingleton<IEpisodeDownloader>(sp => new EpisodeDownloader(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(EpisodeDownloader.HttpClientName),
             Path.Combine(FileSystem.AppDataDirectory, "downloads"),
             sp.GetRequiredService<IEpisodeDownloadStore>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<EpisodeDownloader>>()));
         builder.Services.AddUi();
         builder.Services.AddSingleton<ILastStationStore, PreferencesLastStationStore>();
-        builder.Services.AddSingleton(_ => new NotificationArtwork(Path.Combine(FileSystem.CacheDirectory, "notification-artwork")));
+        builder.Services.AddHttpClient(NotificationArtwork.HttpClientName, client => client.Timeout = NotificationArtwork.DownloadTimeout);
+        builder.Services.AddSingleton(sp => new NotificationArtwork(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(NotificationArtwork.HttpClientName),
+            Path.Combine(FileSystem.CacheDirectory, "notification-artwork")));
         builder.Services.AddSingleton<LastPlayTargetStore>();
         builder.Services.AddSingleton<Media3StationPlayer>();
         builder.Services.AddSingleton<IStationPlayer>(sp => sp.GetRequiredService<Media3StationPlayer>());

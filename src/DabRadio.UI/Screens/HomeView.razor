@@ -66,7 +66,7 @@
         {
             <div class="section">
                 <SectionHeader Title="Favourites" />
-                @foreach (var station in Favourites.OrderBy(station => station.Name, StringComparer.Ordinal))
+                @foreach (var station in Favourites)
                 {
                     <ListRow Text="@station.Name" Detail="@station.Details" TestId="@($"station-{station.StationUuid}")" OnClick="() => OnOpenStation.InvokeAsync(station)" />
                 }
@@ -113,7 +113,7 @@
     [Parameter]
     public EventCallback OnNext { get; set; }
 
-    /// <summary>Saved stations under the card, alphabetical; the section hides when the list is empty.</summary>
+    /// <summary>Saved stations under the card, pre-sorted alphabetically by the page; the section hides when the list is empty.</summary>
     [Parameter]
     public IReadOnlyList<Station> Favourites { get; set; } = [];
 

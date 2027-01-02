@@ -13,18 +13,19 @@ public sealed partial class RssPodcastFeedClient : IPodcastFeedClient, IDisposab
 
     private readonly HttpClient http;
 
-    public RssPodcastFeedClient()
-        : this(new HttpClientHandler())
+    /// <summary>Builds the client over an HttpClient the app's registration configures; its connection comes
+    /// from the shared factory pool.</summary>
+    public RssPodcastFeedClient(HttpClient http)
     {
+        this.http = http;
     }
 
     internal RssPodcastFeedClient(HttpMessageHandler handler)
     {
         http = new HttpClient(handler);
-        http.Timeout = TimeSpan.FromSeconds(15);
+        http.Timeout = HttpRead.RequestTimeout;
     }
 
-    /// <summary>Releases the client's HTTP connection.</summary>
     public void Dispose() => http.Dispose();
 
     public async Task<ReadResult<IReadOnlyList<PodcastEpisode>>> LoadAsync(PodcastShow show, CancellationToken cancellationToken = default)

@@ -1,6 +1,7 @@
 using DabRadio.Core.Domain;
+using DabRadio.Core.Logging;
 using DabRadio.Core.Services;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 
@@ -10,6 +11,7 @@ public class StationCacheTests
 {
     private FakeTimeProvider clock = null!;
     private Mock<IRadioBrowserClient> client = null!;
+    private FakeLogger<StationCache> logger = null!;
     private string path = "";
 
     [SetUp]
@@ -19,6 +21,7 @@ public class StationCacheTests
         clock = new FakeTimeProvider();
         client = new Mock<IRadioBrowserClient>();
         client.Setup(c => c.SearchAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Fresh());
+        logger = new FakeLogger<StationCache>();
     }
 
     [TearDown]
@@ -110,7 +113,68 @@ public class StationCacheTests
         Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
     }
 
-    private StationCache NewCache() => new(path, client.Object, clock, NullLogger<StationCache>.Instance);
+    [Test]
+    public async Task Second_load_inside_ttl_serves_the_memo_without_touching_the_file()
+    {
+        var cache = NewCache();
+        await cache.LoadAsync();
+        File.Delete(path); // The disk copy goes away; the in-memory memo must keep serving inside the TTL.
+        clock.Advance(TimeSpan.FromHours(1));
+
+        var second = await cache.LoadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(client.Invocations.Count, Is.EqualTo(1), "the memoized list serves without a refetch");
+            Assert.That(second.Loaded(), Is.EqualTo(Fresh().Loaded()), "the deleted file does not empty the cache inside the TTL");
+        });
+    }
+
+    [Test]
+    public async Task Refetches_at_the_exact_ttl_boundary()
+    {
+        var cache = NewCache();
+        await cache.LoadAsync();
+        clock.Advance(StationCache.Ttl); // Exactly at the boundary: the age is no longer less than the TTL.
+
+        await cache.LoadAsync();
+
+        Assert.That(client.Invocations.Count, Is.EqualTo(2), "the boundary age is stale, so the list refetches");
+    }
+
+    [Test]
+    public async Task Corrupt_cache_file_refetches_and_logs()
+    {
+        await File.WriteAllTextAsync(path, "{ not json");
+        var cache = NewCache();
+
+        var result = await cache.LoadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Loaded(), Is.EqualTo(Fresh().Loaded()), "the corrupt file is dropped and the fetch serves");
+            Assert.That(client.Invocations.Count, Is.EqualTo(1));
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(CoreEvent.CacheFailed), "the corrupt read logs the cache failure");
+        });
+    }
+
+    [Test]
+    public async Task Unwritable_cache_path_serves_the_fetch_and_logs()
+    {
+        // A folder that never exists: the write fails with an IOException, the fetch still serves.
+        var blocked = Path.Combine(Path.GetTempPath(), $"dabradio-blocked-{Guid.NewGuid():N}", "stations.json");
+        var cache = new StationCache(blocked, client.Object, clock, logger);
+
+        var result = await cache.LoadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Loaded(), Is.EqualTo(Fresh().Loaded()), "the fetch serves even though nothing could be cached");
+            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(CoreEvent.CacheFailed));
+        });
+    }
+
+    private StationCache NewCache() => new(path, client.Object, clock, logger);
 
     private static ReadResult<IReadOnlyList<Station>> Fresh() =>
         new([new Station("uuid-test", "Test FM", "https://stream.example/test.mp3", null, "MP3", 128, false)]);

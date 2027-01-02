@@ -14,7 +14,7 @@
         {
             <LoadFailed Message="Couldn't load the station list" OnRetry="OnRetry" RetryVariant="ButtonVariant.Secondary" TestId="stations-failed" />
         }
-        else if (Sections.Count == 0)
+        else if (sections.Count == 0)
         {
             <EmptyState Message="@(string.IsNullOrWhiteSpace(Search) ? "No stations found" : "No stations match")"
                         Hint="@(string.IsNullOrWhiteSpace(Search) ? "Pull down to refresh the list" : null)"
@@ -22,7 +22,7 @@
         }
         else
         {
-            @foreach (var section in Sections)
+            @foreach (var section in ShownSections)
             {
                 <div class="section">
                     <SectionHeader Title="@section.Title" />
@@ -31,6 +31,10 @@
                         <ListRow Text="@station.Name" Detail="@station.Details" TestId="@($"station-{station.StationUuid}")" OnClick="() => OnPick.InvokeAsync(station)" />
                     }
                 </div>
+            }
+            @if (VisibleCount < sectionTotal)
+            {
+                <AppButton Variant="ButtonVariant.Secondary" FullWidth TestId="stations-show-more" OnClick="ShowMore">Show more (@(sectionTotal - VisibleCount) left)</AppButton>
             }
         }
     </div>
@@ -78,28 +82,86 @@
     [Parameter]
     public EventCallback<Station> OnPick { get; set; }
 
-    /// <summary>The sections shown: Favourites first when anything matches the search, then the unsaved stations under their first letter; empty groups are left out.</summary>
-    private IReadOnlyList<Section> Sections
+    /// <summary>Stations shown at a time; Show more appends another chunk, and a replaced list starts over.</summary>
+    private const int ChunkSize = 50;
+
+    private int visibleCount = ChunkSize;
+    private IReadOnlyList<Section> sections = [];
+    private int sectionTotal;
+    private IReadOnlyList<Station>? seenStations;
+    private IReadOnlyList<Station>? seenSaved;
+    private string? seenSearch;
+
+    /// <summary>The rows rendered so far, capped at the sectioned list's length.</summary>
+    private int VisibleCount => Math.Min(visibleCount, sectionTotal);
+
+    /// <summary>The sections cut to the rows shown so far: whole groups while they fit, one group's leading
+    /// rows at the cut, nothing beyond — so no empty header appears.</summary>
+    private IReadOnlyList<Section> ShownSections
     {
         get
         {
-            var sections = new List<Section>();
-            var favourites = Saved.Select(Merge).Where(MatchesSearch).OrderBy(station => station.Name, StringComparer.Ordinal).ToList();
-            if (favourites.Count > 0)
+            var budget = VisibleCount;
+            if (budget >= sectionTotal)
             {
-                sections.Add(new Section("Favourites", favourites));
+                return sections;
             }
 
-            var savedUuids = Saved.Select(station => station.StationUuid).ToHashSet();
-            foreach (var group in Stations.Where(station => !savedUuids.Contains(station.StationUuid))
-                         .Where(MatchesSearch)
-                         .GroupBy(station => LetterOf(station.Name)))
+            var shown = new List<Section>();
+            foreach (var section in sections)
             {
-                sections.Add(new Section(group.Key, [.. group]));
+                if (budget == 0)
+                {
+                    break;
+                }
+
+                var take = Math.Min(section.Stations.Count, budget);
+                shown.Add(take == section.Stations.Count ? section : new Section(section.Title, [.. section.Stations.Take(take)]));
+                budget -= take;
             }
 
-            return sections;
+            return shown;
         }
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        // The sections depend on the whole list, the saved favourites and the search; a replaced one rebuilds
+        // them and starts the shown rows over, and untouched parameters keep the memoized sections.
+        if (!ReferenceEquals(Stations, seenStations) || !ReferenceEquals(Saved, seenSaved) || !ReferenceEquals(Search, seenSearch))
+        {
+            seenStations = Stations;
+            seenSaved = Saved;
+            seenSearch = Search;
+            sections = BuildSections();
+            sectionTotal = sections.Sum(section => section.Stations.Count);
+            visibleCount = ChunkSize;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void ShowMore() => visibleCount += ChunkSize;
+
+    /// <summary>The sections shown: Favourites first when anything matches the search, then the unsaved stations under their first letter; empty groups are left out.</summary>
+    private IReadOnlyList<Section> BuildSections()
+    {
+        var sections = new List<Section>();
+        var favourites = Saved.Select(Merge).Where(MatchesSearch).OrderBy(station => station.Name, StringComparer.Ordinal).ToList();
+        if (favourites.Count > 0)
+        {
+            sections.Add(new Section("Favourites", favourites));
+        }
+
+        var savedUuids = Saved.Select(station => station.StationUuid).ToHashSet();
+        foreach (var group in Stations.Where(station => !savedUuids.Contains(station.StationUuid))
+                     .Where(MatchesSearch)
+                     .GroupBy(station => LetterOf(station.Name)))
+        {
+            sections.Add(new Section(group.Key, [.. group]));
+        }
+
+        return sections;
     }
 
     /// <summary>A saved station's live record when the list holds its uuid, else the saved snapshot.</summary>

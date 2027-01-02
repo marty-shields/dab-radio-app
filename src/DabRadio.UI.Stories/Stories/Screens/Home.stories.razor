@@ -130,10 +130,11 @@
 </Stories>
 
 @code {
-    /// <summary>Two saved stations, in save order; the view shows them alphabetically under the card.</summary>
+    /// <summary>Two saved stations, alphabetical as the page shows them — HomeView renders the list as given,
+    /// and HomePage sorts it with an ordinal name comparison.</summary>
     private static readonly IReadOnlyList<Station> Favourites =
     [
-        SampleData.Stations.First(s => s.StationUuid == "uuid-capital"),
         SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6"),
+        SampleData.Stations.First(s => s.StationUuid == "uuid-capital"),
     ];
 }

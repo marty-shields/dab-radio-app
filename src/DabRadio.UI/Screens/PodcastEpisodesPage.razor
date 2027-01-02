@@ -84,7 +84,7 @@
         {
             episodes = [];
             failed = true;
-            Log.LoadFailed(Logger, result is ReadFailed failure ? failure.Reason ?? "Unknown error" : "Unknown error");
+            Log.LoadFailed(Logger, result is ReadFailed failure ? failure.ReasonOrDefault : ReadFailed.FallbackReason);
         }
 
         loading = false;
@@ -123,8 +123,7 @@
     private async Task Pick(PodcastEpisode episode)
     {
         var saved = await Progress.GetAsync(episode.Id);
-        if (saved is { Watched: false, PositionSeconds: > 0 } resume
-            && resume.DurationSeconds > 0 && resume.PositionSeconds >= resume.DurationSeconds)
+        if (EpisodeProgress.IsPastEnd(saved))
         {
             await Progress.MarkWatchedAsync(episode);
             await Downloader.DeleteAsync(episode.Id); // Watching frees the download at once.
@@ -148,7 +147,7 @@
         }
         else if (result is ReadFailed failure)
         {
-            Log.DownloadFailed(Logger, failure.Reason ?? "Unknown error");
+            Log.DownloadFailed(Logger, failure.ReasonOrDefault);
             Snackbar.Show("Download failed");
         }
         else

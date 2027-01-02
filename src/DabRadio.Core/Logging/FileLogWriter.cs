@@ -10,7 +10,7 @@ public sealed class FileLogWriter(string folder, long maxBytes)
 {
     public const string FileName = "dabradio.log";
 
-    /// <summary>The name of the previous file.</summary>
+    /// <summary>The name the log rolls over to at the size cap, replacing the file that held the previous rollover.</summary>
     public const string OldFileName = "dabradio.1.log";
 
     /// <summary>The default size cap: 1 MB.</summary>

@@ -32,6 +32,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" />
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Hls" />
     <PackageReference Include="Xamarin.AndroidX.Media3.Session" />

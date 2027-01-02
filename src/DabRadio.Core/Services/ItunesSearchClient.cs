@@ -18,6 +18,13 @@ public sealed partial class ItunesSearchClient : IPodcastSearchClient, IDisposab
 
     private readonly HttpClient http;
 
+    /// <summary>Builds the client over an HttpClient the app's registration configures; its connection comes
+    /// from the shared factory pool.</summary>
+    public ItunesSearchClient(HttpClient http)
+    {
+        this.http = http;
+    }
+
     public ItunesSearchClient()
         : this(new HttpClientHandler())
     {
@@ -26,10 +33,9 @@ public sealed partial class ItunesSearchClient : IPodcastSearchClient, IDisposab
     internal ItunesSearchClient(HttpMessageHandler handler)
     {
         http = new HttpClient(handler);
-        http.Timeout = TimeSpan.FromSeconds(15);
+        http.Timeout = HttpRead.RequestTimeout;
     }
 
-    /// <summary>Releases the client's HTTP connection.</summary>
     public void Dispose() => http.Dispose();
 
     public async Task<ReadResult<IReadOnlyList<PodcastShow>>> SearchAsync(string term, CancellationToken cancellationToken = default)

@@ -3,11 +3,15 @@ using System.Text;
 
 namespace DabRadio.Core.Services;
 
-/// <summary>Guards shared by the HTTP readers: a byte cap on response bodies and an http(s)-only url check.</summary>
+/// <summary>Guards shared by the HTTP readers: a byte cap on response bodies, an http(s)-only url check and the stalled-request timeout.</summary>
 public static class HttpRead
 {
     /// <summary>An iTunes search page or a podcast RSS feed is far below this; past it the response is not what we asked for.</summary>
     internal const int MaxBodyBytes = 10 * 1024 * 1024;
+
+    /// <summary>The stalled-request timeout the HTTP readers' registrations and direct-construction seams share:
+    /// a stall fails into the caller's retry path instead of hanging it on a half-open request.</summary>
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>Absolute and http or https, case-normalised by <see cref="Uri"/>; false for null, empty or whitespace.</summary>
     public static bool IsHttpUrl([NotNullWhen(true)] string? url) =>

@@ -7,23 +7,14 @@ using SQLite;
 
 namespace DabRadio.Core.Data;
 
-/// <summary>
-/// Reads and writes the <see cref="SavedStationRecord"/> rows, each call through the <see cref="DatabaseGate"/>
-/// after the schema is initialised on first use. A failed operation logs one 1203 line and behaves as "no data";
-/// the failure is cached, so later calls fail the same way without retrying.
-/// </summary>
-internal sealed partial class SavedStationStore : ISavedStationStore
+/// <summary>Reads and writes the <see cref="SavedStationRecord"/> rows; a failed operation logs one 1203 line.</summary>
+internal sealed partial class SavedStationStore : StoreBase, ISavedStationStore
 {
-    private readonly SQLiteAsyncConnection connection;
-    private readonly DatabaseGate gate;
     private readonly ILogger<SavedStationStore> logger;
-    private readonly object initLock = new();
-    private Task? initialization;
 
     public SavedStationStore(SQLiteAsyncConnection connection, DatabaseGate gate, ILogger<SavedStationStore> logger)
+        : base(connection, gate)
     {
-        this.connection = connection;
-        this.gate = gate;
         this.logger = logger;
     }
 
@@ -32,56 +23,20 @@ internal sealed partial class SavedStationStore : ISavedStationStore
             services.GetRequiredService<DatabaseGate>(),
             services.GetRequiredService<ILogger<SavedStationStore>>());
 
-    private Task EnsureReadyAsync()
-    {
-        lock (initLock)
-        {
-            return initialization ??= gate.RunAsync(() => new DatabaseInitializer(connection).InitializeAsync());
-        }
-    }
+    protected override void LogStoreFailed(Exception error) => Log.StoreFailed(logger, error.Message);
 
-    public async Task SaveAsync(Station station)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            await gate.RunAsync(async () =>
-                await connection.InsertOrReplaceAsync(SavedStationRecord.From(station)));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-        }
-    }
+    public Task SaveAsync(Station station) =>
+        RunSafelyAsync(() => Connection.InsertOrReplaceAsync(SavedStationRecord.From(station)));
 
-    public async Task RemoveAsync(Station station)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            await gate.RunAsync(async () =>
-                await connection.DeleteAsync<SavedStationRecord>(station.StationUuid));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-        }
-    }
+    public Task RemoveAsync(Station station) =>
+        RunSafelyAsync(() => Connection.DeleteAsync<SavedStationRecord>(station.StationUuid));
 
-    public async Task<IReadOnlyList<Station>> GetSavedAsync()
-    {
-        try
+    public Task<IReadOnlyList<Station>> GetSavedAsync() =>
+        RunSafelyAsync<IReadOnlyList<Station>>(async () =>
         {
-            await EnsureReadyAsync();
-            var records = await gate.RunAsync(async () => await connection.Table<SavedStationRecord>().ToListAsync());
+            var records = await Connection.Table<SavedStationRecord>().ToListAsync();
             return records.Select(r => r.ToStation()).ToList();
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-            return [];
-        }
-    }
+        }, []);
 
     private static partial class Log
     {

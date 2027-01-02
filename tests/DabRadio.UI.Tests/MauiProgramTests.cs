@@ -21,6 +21,26 @@ public class MauiProgramTests
         });
 
     [Test]
+    public void Startup_RegistersTheDownloadAndArtworkClientsThroughTheFactoryPool() =>
+        Assert.Multiple(() =>
+        {
+            // The two clients the app registers keep their other parameters at the registration site, but their
+            // HttpClients come from the factory pool with their timeout configured there, not in a new HttpClient.
+            Assert.That(Source, Does.Contain("AddHttpClient(EpisodeDownloader.HttpClientName"),
+                "The downloader's named client lives in the factory pool.");
+            Assert.That(Source, Does.Contain("Timeout.InfiniteTimeSpan"),
+                "An episode's whole body must not time out, so the downloader's client carries no timeout.");
+            Assert.That(Source, Does.Contain("CreateClient(EpisodeDownloader.HttpClientName)"),
+                "The downloader is built over the pool's client, not one it creates itself.");
+            Assert.That(Source, Does.Contain("AddHttpClient(NotificationArtwork.HttpClientName"),
+                "The artwork client lives in the factory pool too.");
+            Assert.That(Source, Does.Contain("NotificationArtwork.DownloadTimeout"),
+                "The artwork client keeps its ten-second timeout in the pool's configuration.");
+            Assert.That(Source, Does.Contain("CreateClient(NotificationArtwork.HttpClientName)"),
+                "The artwork client is built over the pool's client.");
+        });
+
+    [Test]
     public void Startup_RemovesTheLegacyLastEpisodePreference() =>
         Assert.Multiple(() =>
         {

@@ -15,17 +15,23 @@ public static class CoreServiceCollectionExtensions
     /// podcast and download tables.</summary>
     public static IServiceCollection AddCore(this IServiceCollection services, string stationCachePath, string databasePath)
     {
+        // The three read clients are typed clients: the factory pool owns their connections, and each
+        // registration carries the client's request defaults.
+        services.AddHttpClient<RadioBrowserClient>(RadioBrowserClient.ApplyRequestDefaults);
+        services.AddSingleton<IRadioBrowserClient>(sp => sp.GetRequiredService<RadioBrowserClient>());
+        services.AddHttpClient<ItunesSearchClient>(client => client.Timeout = HttpRead.RequestTimeout);
+        services.AddSingleton<IPodcastSearchClient>(sp => sp.GetRequiredService<ItunesSearchClient>());
+        services.AddHttpClient<RssPodcastFeedClient>(client => client.Timeout = HttpRead.RequestTimeout);
+        services.AddSingleton<IPodcastFeedClient>(sp => sp.GetRequiredService<RssPodcastFeedClient>());
+
         services
             .AddSingleton(TimeProvider.System)
-            .AddSingleton<IRadioBrowserClient, RadioBrowserClient>()
             .AddSingleton(sp => new StationCache(
                 stationCachePath,
                 sp.GetRequiredService<IRadioBrowserClient>(),
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<ILogger<StationCache>>()))
             .AddSingleton<IStationCache>(sp => sp.GetRequiredService<StationCache>())
-            .AddSingleton<IPodcastSearchClient, ItunesSearchClient>()
-            .AddSingleton<IPodcastFeedClient, RssPodcastFeedClient>()
             .AddSingleton<DatabaseGate>()
             .AddSingleton<IEpisodeProgressStore>(sp => EpisodeProgressStore.Create(sp, databasePath))
             .AddSingleton<IEpisodeDownloadStore>(sp => EpisodeDownloadStore.Create(sp, databasePath))

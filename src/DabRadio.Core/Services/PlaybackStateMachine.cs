@@ -2,7 +2,9 @@ namespace DabRadio.Core.Services;
 
 /// <summary>
 /// Playback state and retry-window bookkeeping for the station player: one state at a time, and a resolve
-/// or playback failure retries every <see cref="RetryInterval"/> until the window runs out, then fails for good.
+/// or playback failure retries every <see cref="RetryInterval"/> until the window runs out, then fails for
+/// good — Failed holds until <see cref="BeginPlay"/> or <see cref="Reset"/>, so late player callbacks
+/// cannot move the state out of it.
 /// </summary>
 public sealed class PlaybackStateMachine
 {
@@ -71,23 +73,55 @@ public sealed class PlaybackStateMachine
         }
     }
 
-    /// <summary>Reports the player buffering; shows Buffering.</summary>
+    /// <summary>Reports the player buffering; shows Buffering. A no-op once the window has closed into
+    /// Failed: a late buffering callback from a play that has stopped must not resurrect the terminal state.</summary>
     public void OnBuffering()
     {
-        lock (gate) { SetState(PlayerState.Buffering); }
+        lock (gate)
+        {
+            if (IsTerminal)
+            {
+                return;
+            }
+
+            SetState(PlayerState.Buffering);
+        }
     }
 
-    /// <summary>Reports audio playing; shows Playing.</summary>
+    /// <summary>Reports audio playing; shows Playing and clears the last failure's reason, so a success
+    /// after failures leaves no stale error on the UI.</summary>
     public void OnPlaying()
     {
-        lock (gate) { SetState(PlayerState.Playing); }
+        lock (gate)
+        {
+            if (IsTerminal)
+            {
+                return;
+            }
+
+            errorReason = null;
+            SetState(PlayerState.Playing);
+        }
     }
 
     /// <summary>Reports audio halted while the station stays tuned; shows Stopped.</summary>
     public void OnStopped()
     {
-        lock (gate) { SetState(PlayerState.Stopped); }
+        lock (gate)
+        {
+            if (IsTerminal)
+            {
+                return;
+            }
+
+            SetState(PlayerState.Stopped);
+        }
     }
+
+    // Failed with the retry window closed is terminal until BeginPlay or Reset: the player cancels its
+    // pending retry there, so any state callback landing after it is stale and must not move the state.
+    // Caller holds the gate.
+    private bool IsTerminal => state == PlayerState.Failed;
 
     private void SetState(PlayerState newState)
     {

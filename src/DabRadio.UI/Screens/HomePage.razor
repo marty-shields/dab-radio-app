@@ -35,7 +35,7 @@
     {
         if (firstRender)
         {
-            saved = await Saved.GetSavedAsync();
+            saved = await SortedSavedAsync();
             if (!disposed)
             {
                 await InvokeAsync(StateHasChanged);
@@ -78,12 +78,17 @@
             await Saved.SaveAsync(current);
         }
 
-        saved = await Saved.GetSavedAsync();
+        saved = await SortedSavedAsync();
         if (!disposed)
         {
             await InvokeAsync(StateHasChanged);
         }
     }
+
+    /// <summary>The saved stations, alphabetical — HomeView renders the list as given, so the sort happens once
+    /// per change here instead of on every render.</summary>
+    private async Task<IReadOnlyList<Station>> SortedSavedAsync() =>
+        [.. (await Saved.GetSavedAsync()).OrderBy(station => station.Name, StringComparer.Ordinal)];
 
     /// <summary>Tapping a tab shows its screen; the Radio tab is this one, so only Podcasts navigates.</summary>
     private void OnNavigateTab(BottomNavItem item)

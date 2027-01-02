@@ -1,6 +1,9 @@
 namespace DabRadio.App.Logging;
 
-/// <summary>Event ids of the App's log messages: 5000+, a block of 10 per group. Values never change once logged.</summary>
+/// <summary>
+/// Event ids of the App's log messages: 5000+, a block of 10 per group. Values never change once logged.
+/// Retired, never reused: 5055 (the foreground-promotion-failed log went with the plain foreground notification).
+/// </summary>
 internal enum AppEvent
 {
     /// <summary>Process started: version, version code, build, API level.</summary>
@@ -48,4 +51,8 @@ internal enum AppEvent
 
     /// <summary>Stream resolve failed; playback fell back to the station's cached stream URL.</summary>
     StreamResolveFallback = 5056,
+
+    /// <summary>A StateChanged re-published outside the machine's own event — by the position tick or by
+    /// the terminal failure path — so a delivery lost in interop cannot leave a screen on a stale state.</summary>
+    StateRepublished = 5057,
 }

@@ -102,5 +102,5 @@ public sealed class FakeEpisodeProgressStore : IEpisodeProgressStore
         .OrderByDescending(r => r.UpdatedUtc)
         .FirstOrDefault()?.ToEpisode());
 
-    public Task<IReadOnlyList<EpisodeProgressRecord>> AllAsync() => Task.FromResult<IReadOnlyList<EpisodeProgressRecord>>(Rows);
+    public Task<IReadOnlyList<EpisodeProgressRecord>> AllAsync() => Task.FromResult<IReadOnlyList<EpisodeProgressRecord>>(Rows.ToList()); // A copy, as SQLite's fresh read serves one.
 }

@@ -60,6 +60,9 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private long cachedPositionMs;
     private long cachedDurationMs;
 
+    // The last state the position tick re-published; see OnPositionCacheTick for why the tick re-publishes.
+    private PlayerState lastPublishedState;
+
     /// <summary>The playing episode's resolved show artwork url, set once the artwork pipeline resolves it, so
     /// a (re)start can present the cached artwork; null for a station or before the resolution lands.</summary>
     private string? currentArtworkUrl;
@@ -84,6 +87,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         this.logger = logger;
         machine = new PlaybackStateMachine();
         machine.StateChanged += OnMachineStateChanged;
+        lastPublishedState = machine.State;
     }
 
     public Station? Current { get; private set; }
@@ -229,7 +233,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
     }
 
-    internal void OnPlaybackError(PlaybackException? error) => FailPlayback(RootCause(error) ?? "Unknown error");
+    internal void OnPlaybackError(PlaybackException? error) => FailPlayback(RootCause(error) ?? ReadFailed.FallbackReason);
 
     // Media3's wrapper message is generic ("Source error"); the actionable detail (e.g. a blocked
     // cleartext host, a 403, a DNS failure) sits on the innermost cause.
@@ -250,19 +254,19 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         Log.LogPlaybackFailed(logger, TargetId(), reason);
         if (delay is not TimeSpan retryDelay)
         {
+            // The retry window closed into Failed for good: cancel the retry CTS so a RetryAsync armed by an
+            // earlier failure cannot start a play behind the closed window, and re-publish the state from
+            // this path itself, so the screen hears the terminal state even when the machine's event
+            // delivery was lost in interop and no further state change will follow.
+            CancelRetry();
+            Log.LogStateChangedRepublished(logger, "terminal failure", machine.State.ToString());
+            RepublishState(machine.State);
             return;
         }
 
         CancellationToken token;
         lock (sync) { token = retryCts?.Token ?? CancellationToken.None; }
-        if (CurrentEpisode is { } episode)
-        {
-            _ = RetryEpisodeAsync(episode, retryDelay, token);
-        }
-        else if (Current is { } station)
-        {
-            _ = RetryAsync(station, retryDelay, token);
-        }
+        _ = RetryAsync(retryDelay, token);
     }
 
     /// <summary>What the player is working on, for the logs: the episode's id, or the tuned station's uuid.</summary>
@@ -284,69 +288,73 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
     private async Task PlayAsync(Station station, CancellationToken token)
     {
-        while (true)
+        var player = EnsurePlayer();
+        if (player is null)
         {
-            ReadResult<string> resolved;
-            var player = EnsurePlayer();
-            if (player is not null)
-            {
-                try
-                {
-                    resolved = await client.ResolveStreamAsync(station, token);
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
-                {
-                    return;
-                }
-                catch (Exception e)
-                {
-                    // A timeout or socket failure must reach the retry path, not kill playback silently;
-                    // HttpClient's timeout arrives as a TaskCanceledException, not a cancelled token.
-                    resolved = new ReadFailed(e.Message);
-                }
+            FailPlayback("Player unavailable");
+            return;
+        }
 
-                if (resolved is string url)
-                {
-                    StartPlayback(player, station.Name, url, station.Favicon);
-                    _ = ApplyStationArtworkAsync(station, url, token);
-                    return;
-                }
+        ReadResult<string> resolved;
+        try
+        {
+            resolved = await client.ResolveStreamAsync(station, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception e)
+        {
+            // A timeout or socket failure must reach the retry path, not kill playback silently;
+            // HttpClient's timeout arrives as a TaskCanceledException, not a cancelled token.
+            resolved = new ReadFailed(e.Message);
+        }
 
+        switch (resolved)
+        {
+            case string url:
+                StartPlayback(player, station.Name, url, station.Favicon);
+                _ = ApplyStationArtworkAsync(station, url, token);
+                return;
+            case ReadFailed resolveFailed:
                 // radio-browser's resolve endpoint can fail (site down, station removed) while the
                 // stream URL the list cached still works; fall back to it rather than failing playback.
                 if (HttpRead.IsHttpUrl(station.StreamUrl))
                 {
-                    Log.LogStreamResolveFallback(logger, resolved is ReadFailed resolveFailed ? resolveFailed.Reason ?? "Unknown error" : "Unknown error", station.StationUuid);
+                    Log.LogStreamResolveFallback(logger, resolveFailed.ReasonOrDefault, station.StationUuid);
                     StartPlayback(player, station.Name, station.StreamUrl, station.Favicon);
                     _ = ApplyStationArtworkAsync(station, station.StreamUrl, token);
                     return;
                 }
-            }
-            else
-            {
-                resolved = new ReadFailed("Player unavailable");
-            }
 
-            var reason = resolved is ReadFailed failed ? failed.Reason ?? "Unknown error" : "Unknown error";
-            var delay = machine.OnFailure(reason);
-            Log.LogPlaybackFailed(logger, station.StationUuid, reason);
-            if (delay is not TimeSpan retryDelay)
-            {
+                FailPlayback(resolveFailed.ReasonOrDefault);
                 return;
-            }
-
-            try
-            {
-                await Task.Delay(retryDelay, token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
         }
     }
 
-    private async Task RetryAsync(Station station, TimeSpan delay, CancellationToken token)
+    /// <summary>Waits out the retry delay, then plays the current target again — the episode when one is
+    /// current, else the station — so every failure retries the same way.</summary>
+    private async Task RetryAsync(TimeSpan delay, CancellationToken token)
+    {
+        if (!await DelayOrCanceledAsync(delay, token))
+        {
+            return;
+        }
+
+        if (CurrentEpisode is { } episode)
+        {
+            await PlayEpisodeAsync(episode, token);
+        }
+        else if (Current is { } station)
+        {
+            await PlayAsync(station, token);
+        }
+    }
+
+    /// <summary>Waits out <paramref name="delay"/>, reporting false when the play was cancelled meanwhile, so
+    /// the caller stops instead of retrying into a stopped player.</summary>
+    private static async Task<bool> DelayOrCanceledAsync(TimeSpan delay, CancellationToken token)
     {
         try
         {
@@ -354,36 +362,10 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         }
         catch (OperationCanceledException)
         {
-            return;
+            return false;
         }
 
-        if (token.IsCancellationRequested)
-        {
-            return;
-        }
-
-        await PlayAsync(station, token);
-    }
-
-    /// <summary>An episode's stream url — its downloaded file when one exists, else the enclosure — is resolved
-    /// once, so a retry only waits out the delay, then presents it again.</summary>
-    private async Task RetryEpisodeAsync(PodcastEpisode episode, TimeSpan delay, CancellationToken token)
-    {
-        try
-        {
-            await Task.Delay(delay, token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        if (token.IsCancellationRequested)
-        {
-            return;
-        }
-
-        await PlayEpisodeAsync(episode, token);
+        return !token.IsCancellationRequested;
     }
 
     private async Task PlayEpisodeAsync(PodcastEpisode episode, CancellationToken token)
@@ -392,36 +374,17 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         lastTarget.Save(episode, url, currentArtworkUrl); // Keep the resolved url so a session restored after process death plays local-first too; a retry re-save keeps the artwork url an earlier attempt resolved instead of clearing it until the pipeline resolves one again.
         _ = ApplyEpisodeArtworkAsync(episode, url, token); // Fire-and-forget: audio start never waits on the artwork.
         var resumeAt = await SavedPositionAsync(episode); // Every entry point — the list, the card's play button — starts the episode here, so all resume alike.
-        while (true)
+        var player = EnsurePlayer();
+        if (player is null)
         {
-            var player = EnsurePlayer();
-            if (player is not null)
-            {
-                StartPlayback(player, episode.Title, url, currentArtworkUrl);
-                if (resumeAt > TimeSpan.Zero)
-                {
-                    Seek(resumeAt); // Posts to the player's thread; ExoPlayer applies the seek as it becomes ready.
-                }
+            FailPlayback("Player unavailable"); // One failure through the single path; the retry path decides when to try again.
+            return;
+        }
 
-                return;
-            }
-
-            var reason = "Player unavailable";
-            var delay = machine.OnFailure(reason);
-            Log.LogPlaybackFailed(logger, episode.Id, reason);
-            if (delay is not TimeSpan retryDelay)
-            {
-                return;
-            }
-
-            try
-            {
-                await Task.Delay(retryDelay, token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
+        StartPlayback(player, episode.Title, url, currentArtworkUrl);
+        if (resumeAt > TimeSpan.Zero)
+        {
+            Seek(resumeAt); // Posts to the player's thread; ExoPlayer applies the seek as it becomes ready.
         }
     }
 
@@ -431,9 +394,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     private async Task<TimeSpan> SavedPositionAsync(PodcastEpisode episode)
     {
         var saved = await progress.GetAsync(episode.Id);
-        return saved is { Watched: false, PositionSeconds: > 0 }
-            ? TimeSpan.FromSeconds(saved.PositionSeconds)
-            : TimeSpan.Zero;
+        return EpisodeProgress.RecordResumePosition(saved);
     }
 
     private IExoPlayer? EnsurePlayer()
@@ -826,6 +787,7 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
             return;
         }
 
+        bool changed;
         lock (sync)
         {
             if (player is null)
@@ -833,12 +795,30 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
                 return;
             }
 
-            Volatile.Write(ref cachedPositionMs, player.CurrentPosition);
-            Volatile.Write(ref cachedDurationMs, player.Duration);
+            var positionMs = player.CurrentPosition;
+            var durationMs = player.Duration;
+            changed = positionMs != cachedPositionMs || durationMs != cachedDurationMs;
+            Volatile.Write(ref cachedPositionMs, positionMs);
+            Volatile.Write(ref cachedDurationMs, durationMs);
         }
 
         handler.PostDelayed(runnable, PositionCacheIntervalMs);
-        PositionChanged?.Invoke();
+        if (changed)
+        {
+            PositionChanged?.Invoke();
+        }
+
+        // A screen hears a state change only through StateChanged, and one delivery lost in interop would
+        // otherwise leave it on the old state for good — on a device the retry window closed into Failed
+        // and the home screen stayed on Buffering. The tick re-publishes any state the machine has moved
+        // to since the last publication, once per move; a screen that saw the event re-renders the same
+        // state, and the progress tracker's state-change save is idempotent.
+        var state = machine.State;
+        if (state != lastPublishedState)
+        {
+            Log.LogStateChangedRepublished(logger, "position tick", state.ToString());
+            RepublishState(state);
+        }
     }
 
     private void OnSeek(long positionMs)
@@ -847,6 +827,14 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     }
 
     private void OnMachineStateChanged() => StateChanged?.Invoke();
+
+    /// <summary>Re-raises <see cref="StateChanged"/> for a state and marks it published, so the position
+    /// tick does not re-raise the same state again.</summary>
+    private void RepublishState(PlayerState state)
+    {
+        lastPublishedState = state;
+        StateChanged?.Invoke();
+    }
 
     private sealed class FocusListener : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
     {
@@ -918,5 +906,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
         [LoggerMessage((int)AppEvent.StreamResolveFallback, LogLevel.Information, "Stream resolve failed ({Reason}); using the station's cached stream URL for {StationUuid}")]
         public static partial void LogStreamResolveFallback(ILogger logger, string reason, string stationUuid);
+
+        [LoggerMessage((int)AppEvent.StateRepublished, LogLevel.Information, "StateChanged re-published from the {Source}: {State}")]
+        public static partial void LogStateChangedRepublished(ILogger logger, string source, string state);
     }
 }

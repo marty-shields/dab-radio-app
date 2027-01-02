@@ -19,3 +19,12 @@ Feature: Playback
     Then I am on Home titled "DAB Radio"
     When I open Stations and select the first station
     Then home shows playing or a playback error within 90 seconds
+
+  # Regression: a dead stream must end on the error card, never sit on "Buffering" — the retry window
+  # (12 attempts, 5 seconds apart) has to close into Failed, and the card then carries the reason. The
+  # timeout leaves room for the whole window on a slow network; the dead port refuses each attempt at once.
+  Scenario: A dead stream ends in the error card, not stuck buffering
+    Given the device holds a seeded station list with a dead stream
+    Then I am on Home titled "DAB Radio"
+    When I open Stations and select the first station
+    Then home shows the playback error card within 180 seconds

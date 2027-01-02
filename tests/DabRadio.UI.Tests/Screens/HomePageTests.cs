@@ -164,6 +164,34 @@ public class HomePageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task Next_and_previous_on_a_single_station_list_replay_the_station()
+    {
+        // The wraparound arithmetic lands a one-station list on the station itself: no crash, and it stays tuned.
+        var only = SampleData.Stations[0];
+        Cache.Stations = [only];
+        Store.LastStation = only;
+        var cut = Context.Render<HomePage>();
+
+        cut.Find("[data-testid=next]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.EqualTo(only), "the only station is its own neighbour");
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing), "Next is an explicit tap, so the station replays");
+        });
+
+        cut.Find("[data-testid=previous]").Click();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Player.Current, Is.EqualTo(only));
+            Assert.That(Player.State, Is.EqualTo(PlayerState.Playing));
+        });
+    }
+
+    [Test]
     public async Task AddButton_NavigatesToStations()
     {
         var nav = Context.Services.GetRequiredService<NavigationManager>();
@@ -242,6 +270,22 @@ public class HomePageTests : ComponentTestBase
             Assert.That(cut.FindAll("[data-testid=home-idle-message]"), Is.Not.Empty);
             Assert.That(cut.Find("[data-testid=station-uuid-bbc-6]"), Is.Not.Null, "the saved station still shows in the Favourites group");
         });
+    }
+
+    [Test]
+    public async Task Favourites_List_RendersAlphabetical()
+    {
+        // Saved out of order (capital first); the page sorts the list it passes to the view.
+        var capital = SampleData.Stations.First(s => s.StationUuid == "uuid-capital");
+        var bbc6 = SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6");
+        await SavedStations.SaveAsync(capital);
+        await SavedStations.SaveAsync(bbc6);
+        var cut = Context.Render<HomePage>();
+
+        await WaitForRendererAsync();
+
+        Assert.That(cut.FindAll(".section span.text").Select(row => row.TextContent),
+            Is.EqualTo(new[] { "BBC Radio 6 Music", "Capital FM" }), "the favourites render alphabetical, not in save order");
     }
 
     [Test]

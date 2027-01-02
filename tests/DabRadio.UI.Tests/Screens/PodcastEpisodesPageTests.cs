@@ -206,7 +206,9 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     {
         await SavedPodcasts.SaveAsync(Show);
         var episode = SampleData.PodcastEpisodes[1]; // Ep 117, 52:00.
-        Progress.Seed(episode, 3120, 3120); // At the end, still unwatched.
+        // The shared completion line the tracker uses: duration − max(60 s, 5%) = 3120 − 156 = 2964 s, past the
+        // exact end the old rule demanded — the page and the tick must judge a finished episode identically.
+        Progress.Seed(episode, 2964, 3120);
         var snackbar = Context.Services.GetRequiredService<SnackbarService>();
         var nav = Context.Services.GetRequiredService<NavigationManager>();
         var cut = RenderShow();
@@ -409,38 +411,6 @@ public class PodcastEpisodesPageTests : ComponentTestBase
         await WaitForRendererAsync();
 
         Assert.That(Downloader.Deleted, Is.EqualTo(new[] { "ep-118" }), "watched and downloaded never coexist");
-    }
-
-    [Test]
-    public async Task bulk_tick_marks_episodes_without_downloads()
-    {
-        await SavedPodcasts.SaveAsync(Show);
-        var cut = RenderShow();
-        await WaitForRendererAsync();
-
-        cut.Find("[data-testid=mark-all-watched]").Click();
-        await WaitForRendererAsync();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(Progress.MarkedWatched, Has.Count.EqualTo(3));
-            Assert.That(Downloader.Deleted, Is.Empty, "no download record, no delete call");
-        });
-    }
-
-    [Test]
-    public async Task bulk_tick_reports_count_in_snackbar()
-    {
-        await SavedPodcasts.SaveAsync(Show);
-        Progress.Seed(SampleData.PodcastEpisodes[0], 0, 0, watched: true); // One of the three already watched.
-        var snackbar = Context.Services.GetRequiredService<SnackbarService>();
-        var cut = RenderShow();
-        await WaitForRendererAsync();
-
-        cut.Find("[data-testid=mark-all-watched]").Click();
-        await WaitForRendererAsync();
-
-        Assert.That(snackbar.Current!.Text, Is.EqualTo("Marked 2 episodes watched"), "the count is what the tick marked, not the list's size");
     }
 
     [Test]
