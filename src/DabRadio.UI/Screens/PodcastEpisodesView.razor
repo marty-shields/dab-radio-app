@@ -21,7 +21,14 @@
         @if (Show is { } show)
         {
             <div class="show-head">
-                <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                @if (show.ArtworkUrl is { Length: > 0 } artwork)
+                {
+                    <div class="art"><img src="@artwork" alt="" /></div>
+                }
+                else
+                {
+                    <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                }
                 <div class="show-texts">
                     <Typography Variant="TextVariant.Heading" As="TextElement.H2" TestId="show-name">@show.Name</Typography>
                     @if (!string.IsNullOrWhiteSpace(show.Author))

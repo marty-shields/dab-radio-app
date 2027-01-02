@@ -27,6 +27,12 @@
     color: var(--color-on-secondary);
 }
 
+.art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 /* The Favourites-style block keeps the kit's rows contiguous. */
 .podcast-episodes {
     display: flex;

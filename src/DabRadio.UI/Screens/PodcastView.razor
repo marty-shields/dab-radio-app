@@ -22,7 +22,14 @@
                                 OnClick="OnToggleFavourite" />
                 </div>
                 <div class="playing">
-                    <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                    @if (ArtworkUrl is { Length: > 0 } artwork)
+                    {
+                        <div class="art"><img src="@artwork" alt="" /></div>
+                    }
+                    else
+                    {
+                        <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                    }
                     <Typography Variant="TextVariant.Heading" As="TextElement.H2" TestId="episode-name">@Episode.Title</Typography>
                     @if (Meta is { Length: > 0 } meta)
                     {
@@ -88,6 +95,10 @@
     /// <summary>True when the playing episode's show is saved as a favourite; the star shows filled.</summary>
     [Parameter]
     public bool IsFavourite { get; set; }
+
+    /// <summary>The playing episode's show artwork; the tile shows it when present, the podcast icon otherwise.</summary>
+    [Parameter]
+    public string? ArtworkUrl { get; set; }
 
     /// <summary>Where the playing episode has reached; the bar's value and elapsed label.</summary>
     [Parameter]

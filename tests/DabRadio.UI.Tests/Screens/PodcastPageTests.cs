@@ -243,6 +243,70 @@ public class PodcastPageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task Card_ResolvesArtworkFromTheSavedShow()
+    {
+        var savedShow = Show with { ArtworkUrl = "https://static.example/saved-daily-build.png" };
+        await SavedPodcasts.SaveAsync(savedShow);
+        Player.Show(Episode);
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=now-playing] .art img").GetAttribute("src"), Is.EqualTo(savedShow.ArtworkUrl));
+            Assert.That(PodcastSearch.Lookups, Is.EqualTo(0), "the saved show answers without an iTunes lookup");
+        });
+    }
+
+    [Test]
+    public async Task Card_FallsBackToTheiTunesLookup_ForAnUnsavedShow()
+    {
+        Player.Show(Episode);
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=now-playing] .art img").GetAttribute("src"), Is.EqualTo(Show.ArtworkUrl));
+            Assert.That(PodcastSearch.Lookups, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Card_KeepsTheIcon_WhenTheLookupFails()
+    {
+        PodcastSearch.LookupFails = true;
+        Player.Show(Episode);
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid=now-playing] .art img"), Is.Empty);
+            Assert.That(cut.Find("[data-testid=now-playing] .art svg"), Is.Not.Null, "the icon stands in while the show stays unknown");
+        });
+    }
+
+    [Test]
+    public async Task Card_LooksUpEachShowOnce()
+    {
+        var cut = Context.Render<PodcastPage>();
+        await WaitForRendererAsync();
+        Assert.That(PodcastSearch.Lookups, Is.EqualTo(0), "no episode, no lookup");
+
+        Player.Show(Episode);
+        await WaitForRendererAsync();
+        Assert.That(cut.FindAll("[data-testid=now-playing] .art img"), Has.Count.EqualTo(1), "the artwork lands once the episode shows");
+
+        Player.SetState(PlayerState.Playing);
+        Player.Position = TimeSpan.FromMinutes(10);
+        Player.SetState(PlayerState.Stopped);
+        await WaitForRendererAsync();
+
+        Assert.That(PodcastSearch.Lookups, Is.EqualTo(1), "re-renders and position ticks do not look the show up again");
+    }
+
+    [Test]
     public async Task Star_SavesTheEpisodesShowAndFillsTheStar()
     {
         Player.Show(Episode);
@@ -255,7 +319,7 @@ public class PodcastPageTests : ComponentTestBase
         Assert.Multiple(() =>
         {
             Assert.That(saved, Is.EqualTo(new[] { Show }), "the show is looked up by the episode's show id");
-            Assert.That(PodcastSearch.Lookups, Is.EqualTo(1));
+            Assert.That(PodcastSearch.Lookups, Is.EqualTo(2), "one lookup resolved the card's artwork, one saves the show");
             Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
         });
     }
