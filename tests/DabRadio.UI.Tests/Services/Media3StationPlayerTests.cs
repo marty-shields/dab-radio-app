@@ -79,6 +79,26 @@ public class Media3StationPlayerTests
                 "The tick and the terminal branch each log their re-publish, so a device run shows whether it fired.");
         });
 
+    // Failure #11 arms RetryAsync; when the window closes into Failed on #12 that retry is still pending,
+    // and on a device it later started a play straight past the closed window — re-buffering overwrote the
+    // terminal Failed and the card stuck on Buffering. The terminal branch cancels the retry CTS, so the
+    // pending retry's token cancels and no play starts after the window closed.
+    [Test]
+    public void Terminal_failure_cancels_the_pending_retry()
+    {
+        var branchStart = Source.IndexOf("The retry window closed into Failed", StringComparison.Ordinal);
+        var branchEnd = Source.IndexOf("return;", branchStart, StringComparison.Ordinal);
+        var terminalBranch = Source[branchStart..branchEnd];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(terminalBranch, Does.Contain("CancelRetry()"),
+                "The terminal branch cancels the retry CTS, so a RetryAsync armed by failure #11 cannot start a play after the window closed.");
+            Assert.That(terminalBranch, Does.Contain("RepublishState(machine.State)"),
+                "The terminal branch still re-publishes the Failed state directly.");
+        });
+    }
+
     // The card's play button, the episode list and a session's media-button restore all reach the episode
     // through Play(PodcastEpisode), so the resumption lives here: every entry point starts it at its saved
     // position, on the player's thread-safe seek path.

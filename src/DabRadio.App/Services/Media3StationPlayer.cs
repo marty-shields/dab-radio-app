@@ -254,9 +254,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         Log.LogPlaybackFailed(logger, TargetId(), reason);
         if (delay is not TimeSpan retryDelay)
         {
-            // The retry window closed into Failed for good: re-publish the state from this path itself,
-            // so the screen hears the terminal state even when the machine's event delivery was lost in
-            // interop and no further state change will follow.
+            // The retry window closed into Failed for good: cancel the retry CTS so a RetryAsync armed by an
+            // earlier failure cannot start a play behind the closed window, and re-publish the state from
+            // this path itself, so the screen hears the terminal state even when the machine's event
+            // delivery was lost in interop and no further state change will follow.
+            CancelRetry();
             Log.LogStateChangedRepublished(logger, "terminal failure", machine.State.ToString());
             RepublishState(machine.State);
             return;

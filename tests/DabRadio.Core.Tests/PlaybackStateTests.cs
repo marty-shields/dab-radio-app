@@ -117,6 +117,52 @@ public class PlaybackStateTests
         Assert.That(machine.OnFailure("x12"), Is.Null);
     }
 
+    // On a device the retry window closed into Failed and a late Media3 buffering callback from the
+    // re-armed play overwrote it: the card stuck on Buffering forever. Failed holds until BeginPlay or
+    // Reset, so late callbacks cannot resurrect a state the terminal failure replaced.
+    [Test]
+    public void Once_the_window_closes_Failed_holds_until_a_new_play_or_reset()
+    {
+        var machine = new PlaybackStateMachine();
+        for (var attempt = 1; attempt <= 12; attempt++)
+        {
+            machine.OnFailure($"boom {attempt}");
+        }
+
+        var raised = 0;
+        machine.StateChanged += () => raised++;
+
+        machine.OnBuffering();
+        machine.OnPlaying();
+        machine.OnStopped();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(machine.State, Is.EqualTo(PlayerState.Failed));
+            Assert.That(machine.ErrorReason, Is.EqualTo("boom 12"), "A late callback must not clear the terminal failure's reason either.");
+            Assert.That(raised, Is.EqualTo(0), "A late callback that changes nothing must not raise StateChanged.");
+        });
+
+        machine.BeginPlay();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(machine.State, Is.EqualTo(PlayerState.Buffering));
+            Assert.That(machine.ErrorReason, Is.Null);
+            Assert.That(raised, Is.EqualTo(1));
+        });
+
+        // Reset re-opens the window from Failed too.
+        for (var attempt = 1; attempt <= 12; attempt++)
+        {
+            machine.OnFailure($"x{attempt}");
+        }
+
+        Assert.That(machine.State, Is.EqualTo(PlayerState.Failed));
+        machine.Reset();
+        Assert.That(machine.State, Is.EqualTo(PlayerState.Stopped));
+    }
+
     [Test]
     public void Player_reports_drive_state_and_raise_only_on_change()
     {
