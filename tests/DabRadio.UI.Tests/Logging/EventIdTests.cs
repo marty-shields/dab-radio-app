@@ -66,6 +66,7 @@ public partial class EventIdTests
             ["PlaybackFailed"] = 5053,
             ["ServiceStarted"] = 5054,
             ["StreamResolveFallback"] = 5056,
+            ["StateRepublished"] = 5057,
         }));
 
     /// <summary>Each <c>AppEvent</c> member's name and value, read from the enum body of its source file, so

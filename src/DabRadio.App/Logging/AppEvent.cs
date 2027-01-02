@@ -51,4 +51,8 @@ internal enum AppEvent
 
     /// <summary>Stream resolve failed; playback fell back to the station's cached stream URL.</summary>
     StreamResolveFallback = 5056,
+
+    /// <summary>A StateChanged re-published outside the machine's own event — by the position tick or by
+    /// the terminal failure path — so a delivery lost in interop cannot leave a screen on a stale state.</summary>
+    StateRepublished = 5057,
 }

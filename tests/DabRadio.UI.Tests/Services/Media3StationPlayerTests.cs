@@ -62,6 +62,23 @@ public class Media3StationPlayerTests
                 "The machine's own event still raises StateChanged, and the tick re-raises a state a lost delivery missed.");
         });
 
+    // The retry window closing into Failed is the terminal state a screen must not miss: on a device the
+    // machine's event delivery was lost and the card stayed on Buffering, and the tick's single re-publish
+    // per transition was the only other recovery. The terminal path now re-publishes the state itself, and
+    // every re-publish — tick and terminal — is logged, so the next device run tells a silent ticker apart
+    // from a delivery lost below the event layer.
+    [Test]
+    public void Terminal_failure_re_publishes_the_state_itself_and_re_publishes_are_logged() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("RepublishState(machine.State)"),
+                "FailPlayback's terminal branch re-publishes the Failed state directly, without waiting for a tick.");
+            Assert.That(OccurrencesOf("RepublishState("), Is.EqualTo(3),
+                "The helper, its definition and the two call sites — the tick and the terminal branch — re-publish through one place.");
+            Assert.That(OccurrencesOf("LogStateChangedRepublished"), Is.EqualTo(3),
+                "The tick and the terminal branch each log their re-publish, so a device run shows whether it fired.");
+        });
+
     // The card's play button, the episode list and a session's media-button restore all reach the episode
     // through Play(PodcastEpisode), so the resumption lives here: every entry point starts it at its saved
     // position, on the player's thread-safe seek path.

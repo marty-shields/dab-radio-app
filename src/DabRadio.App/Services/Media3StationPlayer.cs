@@ -254,6 +254,11 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         Log.LogPlaybackFailed(logger, TargetId(), reason);
         if (delay is not TimeSpan retryDelay)
         {
+            // The retry window closed into Failed for good: re-publish the state from this path itself,
+            // so the screen hears the terminal state even when the machine's event delivery was lost in
+            // interop and no further state change will follow.
+            Log.LogStateChangedRepublished(logger, "terminal failure", machine.State.ToString());
+            RepublishState(machine.State);
             return;
         }
 
@@ -809,8 +814,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
         var state = machine.State;
         if (state != lastPublishedState)
         {
-            lastPublishedState = state;
-            StateChanged?.Invoke();
+            Log.LogStateChangedRepublished(logger, "position tick", state.ToString());
+            RepublishState(state);
         }
     }
 
@@ -820,6 +825,14 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
     }
 
     private void OnMachineStateChanged() => StateChanged?.Invoke();
+
+    /// <summary>Re-raises <see cref="StateChanged"/> for a state and marks it published, so the position
+    /// tick does not re-raise the same state again.</summary>
+    private void RepublishState(PlayerState state)
+    {
+        lastPublishedState = state;
+        StateChanged?.Invoke();
+    }
 
     private sealed class FocusListener : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
     {
@@ -891,5 +904,8 @@ public sealed partial class Media3StationPlayer : IStationPlayer, IDisposable
 
         [LoggerMessage((int)AppEvent.StreamResolveFallback, LogLevel.Information, "Stream resolve failed ({Reason}); using the station's cached stream URL for {StationUuid}")]
         public static partial void LogStreamResolveFallback(ILogger logger, string reason, string stationUuid);
+
+        [LoggerMessage((int)AppEvent.StateRepublished, LogLevel.Information, "StateChanged re-published from the {Source}: {State}")]
+        public static partial void LogStateChangedRepublished(ILogger logger, string source, string state);
     }
 }
