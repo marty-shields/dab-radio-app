@@ -269,7 +269,38 @@ public class EpisodeDownloaderTests
             Assert.That(oldRecord, Is.Null);
             Assert.That(File.Exists(Path.Combine(downloadsFolder, "ep-old.mp3")), Is.False, "the evicted file is deleted");
             Assert.That(midRecord, Is.Not.Null, "the total fits after one eviction, so no more go");
+            Assert.That(midRecord!.SizeBytes, Is.EqualTo(350_000_000), "the mid record survives with its size intact");
             Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(CoreEvent.DownloadEvicted));
+        });
+    }
+
+    [Test]
+    public async Task eviction_stops_when_the_only_candidate_is_the_active_episode()
+    {
+        // The store's only row carries the active episode's id and is oversized; eviction skips the active
+        // episode, so there is no victim and the early return leaves the row and its file alone.
+        var seeded = new EpisodeDownloadRecord
+        {
+            Id = "ep-1",
+            Title = "Ep ep-1",
+            FilePath = Path.Combine(downloadsFolder, "seeded.mp3"),
+            SizeBytes = EpisodeDownloader.MaxBytes + 1,
+            CompletedUtc = FixedNow,
+        };
+        await File.WriteAllBytesAsync(seeded.FilePath, Bytes(1));
+        downloader = new EpisodeDownloader(new FakeHandler(_ => Ok(new MemoryStream(Bytes(10)), 10)),
+            downloadsFolder, new ActiveIdOnlyStore(seeded), new FixedTimeProvider(FixedNow), logger, EpisodeDownloader.RemoveGrace);
+        var evicted = new List<EpisodeDownloadRecord>();
+        downloader.Evicted += record => evicted.Add(record);
+
+        var result = await downloader.DownloadAsync(Episode("ep-1"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Loaded(), Is.EqualTo(EpisodeDownloadResult.Completed));
+            Assert.That(evicted, Is.Empty, "the only candidate is the active episode, so nothing is evicted");
+            Assert.That(File.Exists(seeded.FilePath), Is.True, "the early return deletes no file");
+            Assert.That(File.Exists(Path.Combine(downloadsFolder, "ep-1.mp3")), Is.True, "the download itself still completed");
         });
     }
 
@@ -325,6 +356,8 @@ public class EpisodeDownloaderTests
         Assert.Multiple(() =>
         {
             Assert.That(restored, Is.Not.Null, "Undo brings the record back");
+            Assert.That(restored!.Id, Is.EqualTo("ep-1"));
+            Assert.That(restored.FilePath, Is.EqualTo(record.FilePath), "Undo restores the same record, pointing at the same file");
             Assert.That(File.Exists(record.FilePath), Is.True);
         });
     }
@@ -363,6 +396,8 @@ public class EpisodeDownloaderTests
         Assert.Multiple(() =>
         {
             Assert.That(record, Is.Not.Null, "the re-download completes and saves its record");
+            Assert.That(record!.FilePath, Is.EqualTo(removed.FilePath), "the new record points at the same file");
+            Assert.That(record.SizeBytes, Is.EqualTo(10), "the record holds the re-download's size, not the removed one's");
             Assert.That(File.Exists(removed.FilePath), Is.True, "the deferred delete must not unlink the file the re-download wrote");
         });
     }
@@ -522,6 +557,27 @@ public class EpisodeDownloaderTests
             rows.Remove(id);
             return Task.CompletedTask;
         }
+
+        public Task<string> ResolvePlaybackUrlAsync(PodcastEpisode episode) => Task.FromResult(episode.EnclosureUrl);
+    }
+
+    /// <summary>A store whose reads serve one primed row while its id stays unknown to <see cref="GetAsync"/>, so a
+    /// download of that id runs and eviction meets its own active id as the only candidate.</summary>
+    private sealed class ActiveIdOnlyStore(EpisodeDownloadRecord seeded) : IEpisodeDownloadStore
+    {
+        public List<EpisodeDownloadRecord> Saved { get; } = [];
+
+        public Task<EpisodeDownloadRecord?> GetAsync(string id) => Task.FromResult<EpisodeDownloadRecord?>(null);
+
+        public Task<IReadOnlyList<EpisodeDownloadRecord>> AllAsync() => Task.FromResult<IReadOnlyList<EpisodeDownloadRecord>>([seeded]);
+
+        public Task SaveAsync(EpisodeDownloadRecord record)
+        {
+            Saved.Add(record);
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveAsync(string id) => Task.CompletedTask;
 
         public Task<string> ResolvePlaybackUrlAsync(PodcastEpisode episode) => Task.FromResult(episode.EnclosureUrl);
     }

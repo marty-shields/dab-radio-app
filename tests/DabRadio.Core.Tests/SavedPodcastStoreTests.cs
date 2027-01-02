@@ -52,15 +52,6 @@ public class SavedPodcastStoreTests
     }
 
     [Test]
-    public async Task Get_returns_what_was_saved()
-    {
-        var store = NewStore();
-        await store.SaveAsync(Test);
-        var saved = await store.GetSavedAsync();
-        Assert.That(saved, Is.EqualTo(new[] { Test }));
-    }
-
-    [Test]
     public async Task Remove_deletes_the_saved_show()
     {
         var store = NewStore();

@@ -190,6 +190,28 @@ public class RssPodcastFeedClientTests
         });
     }
 
+    [Test]
+    public async Task Load_keeps_an_uppercase_scheme_enclosure()
+    {
+        // Uri.TryCreate normalises the scheme, so a case-sensitive check would drop valid episodes some feeds emit.
+        var handler = new StubHandler(Feed("""
+            <item>
+              <title>Ep 119</title>
+              <guid>ep-119</guid>
+              <enclosure url="HTTPS://media.example/ep-119.mp3" type="audio/mpeg"/>
+            </item>
+            """));
+        using var client = new RssPodcastFeedClient(handler);
+
+        var result = await client.LoadAsync(Show);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Loaded().Select(e => e.Id), Is.EqualTo(new[] { "ep-119" }), "the uppercase-scheme episode is kept");
+            Assert.That(result.Loaded().Single().EnclosureUrl, Is.EqualTo("HTTPS://media.example/ep-119.mp3"), "the url stays as the feed wrote it");
+        });
+    }
+
     private static string Feed(string items) =>
         $"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>The Daily Build</title>{items}</channel></rss>""";
 

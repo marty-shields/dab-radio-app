@@ -1,9 +1,50 @@
 namespace DabRadio.UI.Tests.Services;
 
-/// <summary>The App can't be referenced from the tests, so the player's episode resumption is asserted against its source file.</summary>
+/// <summary>The App can't be referenced from the tests, so the player's retry path and episode resumption are asserted against its source file.</summary>
 public class Media3StationPlayerTests
 {
     private static string Source => RepoFiles.Read("src", "DabRadio.App", "Services", "Media3StationPlayer.cs");
+
+    // Failures retry through one path: every failure site — a failed resolve, a missing player, a playback
+    // error, the stall watchdog — reports to the machine through FailPlayback, which schedules the one retry.
+    // No site keeps its own loop re-invoking the machine, or the two retry paths drift apart.
+    [Test]
+    public void Resolve_failures_retry_through_the_single_path() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Not.Contain("while (true)"),
+                "PlayAsync and PlayEpisodeAsync carry no retry loop of their own; a failure retries once through FailPlayback.");
+            Assert.That(OccurrencesOf("machine.OnFailure"), Is.EqualTo(1),
+                "Only FailPlayback records a failure, so every failure retries the same way.");
+            Assert.That(Source, Does.Not.Contain("RetryEpisodeAsync"),
+                "The station and episode retries are one method dispatching on the current target.");
+            Assert.That(Source, Does.Contain("_ = RetryAsync(retryDelay, token)"),
+                "FailPlayback schedules the one retry for whichever target is current.");
+        });
+
+    [Test]
+    public void Player_unavailable_fails_fast_without_a_loop() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("FailPlayback(\"Player unavailable\")"),
+                "A missing player is one failure through the single path, which schedules the retry itself.");
+            Assert.That(Source, Does.Not.Contain("resolved = new ReadFailed(\"Player unavailable\")"),
+                "The null-player case no longer invents a resolve failure to feed a loop.");
+        });
+
+    // An idle player ticks every PositionCacheIntervalMs; raising PositionChanged on every tick would
+    // rebuild the UI on values that did not move.
+    [Test]
+    public void Position_tick_raises_no_event_when_nothing_changed() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(Source, Does.Contain("changed = positionMs != cachedPositionMs || durationMs != cachedDurationMs"),
+                "The tick compares the freshly read values against the ones already cached.");
+            Assert.That(Source, Does.Contain("if (changed)"),
+                "PositionChanged fires only when something actually moved.");
+            Assert.That(OccurrencesOf("PositionChanged?.Invoke()"), Is.EqualTo(1),
+                "The event is raised in exactly one place.");
+        });
 
     // The card's play button, the episode list and a session's media-button restore all reach the episode
     // through Play(PodcastEpisode), so the resumption lives here: every entry point starts it at its saved
@@ -14,9 +55,22 @@ public class Media3StationPlayerTests
         {
             Assert.That(Source, Does.Contain("SavedPositionAsync(episode)"),
                 "Playback reads the episode's saved position instead of always starting it at 0.");
-            Assert.That(Source, Does.Contain("Watched: false, PositionSeconds: > 0"),
-                "A watched or missing row keeps no position, so the episode starts at the beginning.");
+            Assert.That(Source, Does.Contain("EpisodeProgress.RecordResumePosition(saved)"),
+                "The resume rule every playback entry point shares — a watched or missing row keeps no position, so the episode starts at the beginning — lives in EpisodeProgress.");
             Assert.That(Source, Does.Contain("Seek(resumeAt)"),
                 "The resume rides the seek path posted to the player's thread.");
         });
+
+    private static int OccurrencesOf(string needle)
+    {
+        var count = 0;
+        var index = Source.IndexOf(needle, StringComparison.Ordinal);
+        while (index >= 0)
+        {
+            count++;
+            index = Source.IndexOf(needle, index + needle.Length, StringComparison.Ordinal);
+        }
+
+        return count;
+    }
 }

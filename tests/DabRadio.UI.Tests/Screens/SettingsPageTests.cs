@@ -1,3 +1,4 @@
+using DabRadio.Core.Services;
 using DabRadio.UI.Logging;
 using DabRadio.UI.Screens;
 using Microsoft.AspNetCore.Components;
@@ -103,9 +104,11 @@ public class SettingsPageTests : ComponentTestBase
     [Test]
     public void ShowsTheAppVersion()
     {
+        var version = Context.Services.GetRequiredService<IAppVersion>().Version;
         var cut = Context.Render<SettingsPage>();
 
-        Assert.That(cut.Find("[data-testid=version]").TextContent, Does.Contain("1.0.0"));
+        Assert.That(cut.Find("[data-testid=version]").TextContent, Is.EqualTo($"Version {version}"),
+            "the page shows the injected version, not a hardcoded one");
     }
 
     [Test]

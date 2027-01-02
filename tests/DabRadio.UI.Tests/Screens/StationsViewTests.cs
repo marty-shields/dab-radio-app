@@ -100,6 +100,67 @@ public class StationsViewTests : ComponentTestBase
         Assert.That(RowNames(cut, "Favourites"), Is.EqualTo(new[] { "Gone FM" }));
     }
 
+    [Test]
+    public void more_than_fifty_stations_render_fifty_with_show_more()
+    {
+        var cut = Render(Stations: Stations(55));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=station-]"), Has.Count.EqualTo(50), "the first fifty render, not all fifty-five");
+            Assert.That(cut.Find("[data-testid=stations-show-more]").TextContent, Does.Contain("Show more (5 left)"));
+        });
+    }
+
+    [Test]
+    public void show_more_appends_the_rest_and_then_hides()
+    {
+        var cut = Render(Stations: Stations(55));
+
+        cut.Find("[data-testid=stations-show-more]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=station-]"), Has.Count.EqualTo(55), "the tap appends the remaining five");
+            Assert.That(cut.FindAll("[data-testid=stations-show-more]"), Is.Empty, "and the button goes when nothing is left");
+        });
+    }
+
+    [Test]
+    public void show_more_survives_a_re_render_with_untouched_parameters()
+    {
+        // The same list, saved and search instances on both renders: the memoized sections and the expanded
+        // row count must survive, not reset to the first chunk.
+        var stations = Stations(55);
+        var saved = Array.Empty<Station>();
+        var cut = Render(Stations: stations, Saved: saved);
+
+        cut.Find("[data-testid=stations-show-more]").Click();
+        Assert.That(cut.FindAll("[data-testid=stations-show-more]"), Is.Empty, "all fifty-five shown after the tap");
+
+        cut.Render(p => p
+            .Add(x => x.Stations, stations)
+            .Add(x => x.Saved, saved)
+            .Add(x => x.Search, ""));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-testid^=station-]"), Has.Count.EqualTo(55), "the shown rows survive an untouched re-render");
+            Assert.That(cut.FindAll("[data-testid=stations-show-more]"), Is.Empty, "the expanded state is not reset");
+        });
+    }
+
+    /// <summary>A generated station list of <paramref name="count"/> stations, all under the letter "S", for the
+    /// chunking tests; its uuids stay clear of the sample list's.</summary>
+    private static IReadOnlyList<Station> Stations(int count) =>
+    [
+        ..Enumerable.Range(0, count).Select(i => new Station(
+            $"uuid-scale-{i:000}",
+            $"Station {i:000}",
+            $"https://stream.example/scale-{i:000}.mp3",
+            null, "MP3", 128, false)),
+    ];
+
     private IRenderedComponent<StationsView> Render(
         IReadOnlyList<Station>? Stations = null,
         IReadOnlyList<Station>? Saved = null,

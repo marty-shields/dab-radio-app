@@ -47,12 +47,12 @@ public class PlaybackSessionServiceTests
         {
             Assert.That(Source, Does.Contain("GetAsync(episode.Id)"),
                 "The resumption reads the episode's stored row instead of restarting it at 0.");
-            Assert.That(Source, Does.Contain("Watched: false, PositionSeconds: > 0"),
-                "A watched row keeps no position, so a watched episode resumes at 0.");
+            Assert.That(Source, Does.Contain("EpisodeProgress.RecordResumePosition(saved)"),
+                "The resume rule every playback entry point shares — a watched or missing row keeps no position, so a watched episode resumes at 0 — lives in EpisodeProgress.");
             Assert.That(Source, Does.Contain("SetResult(new MediaSession.MediaItemsWithStartPosition(new[] { item }, positionMs, 0)"),
                 "The resolved position becomes the resumed item's start position.");
-            Assert.That(Source, Does.Contain("(int)(saved.PositionSeconds * 1000)"),
-                "The stored seconds become milliseconds; dropping the arithmetic would resume every episode at 0.");
+            Assert.That(Source, Does.Contain(".TotalMilliseconds"),
+                "The saved seconds become milliseconds; dropping the conversion would resume every episode at 0.");
         });
 
     // A live stream keeps no position: the station path answers at 0 without a progress-store read.

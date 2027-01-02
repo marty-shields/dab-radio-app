@@ -154,21 +154,21 @@ public class HomeViewTests : ComponentTestBase
     }
 
     [Test]
-    public void Favourites_ListUnderCard_ShowsSavedAlphabetical()
+    public void Favourites_ListUnderCard_RendersTheGivenOrder()
     {
         var capital = SampleData.Stations.First(s => s.StationUuid == "uuid-capital");
         var bbc6 = SampleData.Stations.First(s => s.StationUuid == "uuid-bbc-6");
-        // Saved in save order, not alphabetical; the list under the card sorts by name.
+        // The view renders the list as given; the page passes it pre-sorted by name.
         var cut = Context.Render<HomeView>(p => p
             .Add(x => x.Station, Station)
             .Add(x => x.State, PlayerState.Playing)
-            .Add(x => x.Favourites, [capital, bbc6]));
+            .Add(x => x.Favourites, [bbc6, capital]));
 
         Assert.Multiple(() =>
         {
             Assert.That(cut.FindAll(".section .header span.title").Single().TextContent, Is.EqualTo("Favourites"));
             Assert.That(cut.FindAll(".section span.text").Select(row => row.TextContent),
-                Is.EqualTo(new[] { "BBC Radio 6 Music", "Capital FM" }), "the saved rows sort by name, not by save order");
+                Is.EqualTo(new[] { "BBC Radio 6 Music", "Capital FM" }), "the rows keep the order the page passed");
         });
     }
 

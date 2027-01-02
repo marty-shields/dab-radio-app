@@ -81,7 +81,12 @@ public class PodcastViewTests : ComponentTestBase
             .Add(x => x.Episode, Episode)
             .Add(x => x.State, PlayerState.Buffering));
 
-        Assert.That(cut.Find("[data-testid=podcast-buffering]"), Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-testid=podcast-buffering]"), Is.Not.Null);
+            Assert.That(cut.FindAll("[data-testid=play]"), Is.Empty, "Buffering replaces the transport with the spinner.");
+            Assert.That(cut.FindAll("[data-testid=stop]"), Is.Empty);
+        });
     }
 
     [Test]

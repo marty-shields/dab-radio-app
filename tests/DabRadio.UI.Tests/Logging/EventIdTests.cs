@@ -68,10 +68,14 @@ public partial class EventIdTests
             ["StreamResolveFallback"] = 5056,
         }));
 
-    /// <summary>Each <c>AppEvent</c> member's name and value, read from its source file.</summary>
+    /// <summary>Each <c>AppEvent</c> member's name and value, read from the enum body of its source file, so
+    /// comments outside the enum can never pose as members.</summary>
     private static Dictionary<string, int> AppEvents() =>
-        Member().Matches(RepoFiles.Read("src", "DabRadio.App", "Logging", "AppEvent.cs"))
+        Member().Matches(EnumBody().Match(RepoFiles.Read("src", "DabRadio.App", "Logging", "AppEvent.cs")).Groups["body"].Value)
             .ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
+
+    [GeneratedRegex("""enum AppEvent\s*\{(?<body>[^}]*)\}""")]
+    private static partial Regex EnumBody();
 
     [GeneratedRegex(@"(\w+)\s*=\s*(\d+)")]
     private static partial Regex Member();

@@ -104,6 +104,23 @@ public class EpisodeProgressTrackerTests
     }
 
     [Test]
+    public async Task Tick_marks_watch_when_the_position_overshoots_the_duration()
+    {
+        player.State = PlayerState.Playing;
+        player.CurrentEpisode = Episode;
+        player.Position = TimeSpan.FromSeconds(2900); // Past the 48-minute end: the player can overshoot.
+        player.Duration = TimeSpan.FromSeconds(2880);
+
+        await tracker.TickAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.MarkedWatched, Is.EqualTo(new[] { Episode.Id }));
+            Assert.That(store.Saved, Is.Empty, "an overshoot is watched, not saved");
+        });
+    }
+
+    [Test]
     public async Task Tick_does_nothing_when_paused()
     {
         player.State = PlayerState.Stopped; // Paused: the player holds the episode but is not playing it.

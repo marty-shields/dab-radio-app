@@ -81,6 +81,43 @@ public class PlaybackStateTests
     }
 
     [Test]
+    public void OnPlaying_clears_error_and_state()
+    {
+        var machine = new PlaybackStateMachine();
+        machine.BeginPlay();
+        machine.OnFailure("boom");
+        machine.OnFailure("boom 2");
+
+        machine.OnPlaying();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(machine.State, Is.EqualTo(PlayerState.Playing));
+            Assert.That(machine.ErrorReason, Is.Null, "A success after failures must not leave the stale reason on the error UI.");
+        });
+    }
+
+    [Test]
+    public void Reset_clears_the_retry_window()
+    {
+        var machine = new PlaybackStateMachine();
+        for (var attempt = 1; attempt <= 11; attempt++)
+        {
+            machine.OnFailure($"boom {attempt}");
+        }
+
+        machine.Reset();
+
+        // The window starts over: a full twelve failures follow before the failure sticks.
+        for (var attempt = 1; attempt <= 11; attempt++)
+        {
+            Assert.That(machine.OnFailure($"x{attempt}"), Is.EqualTo(PlaybackStateMachine.RetryInterval), $"attempt {attempt}");
+        }
+
+        Assert.That(machine.OnFailure("x12"), Is.Null);
+    }
+
+    [Test]
     public void Player_reports_drive_state_and_raise_only_on_change()
     {
         var machine = new PlaybackStateMachine();

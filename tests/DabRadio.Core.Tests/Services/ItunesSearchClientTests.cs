@@ -185,6 +185,25 @@ public class ItunesSearchClientTests
         });
     }
 
+    [Test]
+    public async Task GetShow_returns_failed_when_the_result_has_no_feed_url()
+    {
+        // resultCount says a result exists, but the row carries no feedUrl: the row drops, so there is no show.
+        using var client = new ItunesSearchClient(new StubHandler("""
+        {"resultCount":1,"results":[
+          {"collectionId":"123","collectionName":"The Daily Build","artistName":"Software"}
+        ]}
+        """));
+
+        var result = await client.GetShowAsync("123");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+            Assert.That((result.Value as ReadFailed)?.Reason, Is.EqualTo("iTunes found no such podcast"));
+        });
+    }
+
     private sealed class StubHandler(string? body, Exception? error = null) : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }

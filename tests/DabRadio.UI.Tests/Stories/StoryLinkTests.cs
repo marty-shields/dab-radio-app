@@ -23,7 +23,11 @@ public partial class StoryLinkTests
     [Test]
     public void StoriesPages_HaveLinks()
     {
-        Assert.That(Links().Count(), Is.GreaterThan(10));
+        foreach (var page in Pages)
+        {
+            Assert.That(Link().Matches(File.ReadAllText(page)), Is.Not.Empty,
+                $"{Path.GetFileName(page)} links to no story, docs page or custom page");
+        }
     }
 
     private static HashSet<string> RealIds()

@@ -179,6 +179,90 @@ public class RadioBrowserClientTests
         Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
     }
 
+    [Test]
+    public async Task ResolveStream_returns_failed_when_the_body_is_empty()
+    {
+        using var client = new RadioBrowserClient(new StubHandler(""));
+        var station = new Station("uuid-1", "A", "https://old", null, null, null, false);
+
+        var result = await client.ResolveStreamAsync(station);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+            Assert.That((result.Value as ReadFailed)?.Reason, Is.EqualTo("Empty response"));
+        });
+    }
+
+    [Test]
+    public async Task ResolveStream_returns_failed_when_the_url_is_not_http_or_https()
+    {
+        // A resolved stream the player must not accept: an ftp:// url is a wrong-scheme robustness hole.
+        using var client = new RadioBrowserClient(new StubHandler("""{"url":"ftp://x"}"""));
+        var station = new Station("uuid-1", "A", "https://old", null, null, null, false);
+
+        var result = await client.ResolveStreamAsync(station);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+            Assert.That((result.Value as ReadFailed)?.Reason, Is.EqualTo("Invalid URL scheme"));
+        });
+    }
+
+    [Test]
+    public async Task ResolveStream_returns_failed_when_the_url_has_no_host()
+    {
+        // "https://" with no host: Uri rejects it outright, so the scheme branch answers before the host check.
+        using var client = new RadioBrowserClient(new StubHandler("""{"url":"https://"}"""));
+        var station = new Station("uuid-1", "A", "https://old", null, null, null, false);
+
+        var result = await client.ResolveStreamAsync(station);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+            Assert.That((result.Value as ReadFailed)?.Reason, Is.EqualTo("Invalid URL scheme"));
+        });
+    }
+
+    [Test]
+    public async Task ResolveStream_returns_failed_when_the_url_is_not_a_string()
+    {
+        using var client = new RadioBrowserClient(new StubHandler("""{"url":5}"""));
+        var station = new Station("uuid-1", "A", "https://old", null, null, null, false);
+
+        var result = await client.ResolveStreamAsync(station);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+            Assert.That((result.Value as ReadFailed)?.Reason, Is.EqualTo("No stream URL in response"), "the envelope carries no string url and no message");
+        });
+    }
+
+    [Test]
+    public async Task Search_returns_failed_on_a_non_success_status()
+    {
+        // 503 with a JSON error body: the status fails the read, whatever the body says.
+        using var client = new RadioBrowserClient(new StubHandler("""{"message":"overloaded"}""", status: HttpStatusCode.ServiceUnavailable));
+
+        var result = await client.SearchAsync();
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
+    [Test]
+    public async Task Search_returns_failed_when_a_page_is_null()
+    {
+        // A JSON null page deserialises to null rather than an empty array; the walk stops on it.
+        using var client = new RadioBrowserClient(new StubHandler("null"));
+
+        var result = await client.SearchAsync();
+
+        Assert.That(result.Value, Is.InstanceOf<ReadFailed>());
+    }
+
     private static string Fixture()
     {
         using var stream = typeof(RadioBrowserClientTests).Assembly.GetManifestResourceStream("DabRadio.Core.Tests.Fixtures.stations-search.json")!;
@@ -206,7 +290,7 @@ public class RadioBrowserClientTests
         }
     }
 
-    private sealed class StubHandler(string? body, Exception? error = null) : HttpMessageHandler
+    private sealed class StubHandler(string? body, Exception? error = null, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }
 
@@ -218,7 +302,7 @@ public class RadioBrowserClientTests
                 throw error;
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            return Task.FromResult(new HttpResponseMessage(status)
             {
                 Content = new StringContent(body!, Encoding.UTF8, "application/json"),
             });
