@@ -50,6 +50,29 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
     private const string BarIsDragging =
         "return document.querySelector('[data-testid=\"episode-progress-track\"]').classList.contains('dragging');";
 
+    /// <summary>The snackbar's surface against the first row whose trailing area it covers: at the point where the
+    /// two overlap, the topmost element must be the snackbar or one of its parts — on a kit without the layer bands
+    /// the row's marks and borders paint over the snackbar instead. A list that does not overflow puts no row under
+    /// the snackbar, which fails the check rather than passing it vacuously.</summary>
+    private const string SnackbarCoversRow = """
+        const snackbar = document.querySelector('[data-testid="snackbar"]');
+        if (!snackbar) return 'no snackbar';
+        const bar = snackbar.getBoundingClientRect();
+        for (const row of document.querySelectorAll('[data-testid^="episode-"]')) {
+            const r = (row.querySelector('.trailing') ?? row).getBoundingClientRect();
+            const x0 = Math.max(r.left, bar.left), x1 = Math.min(r.right, bar.right);
+            const y0 = Math.max(r.top, bar.top), y1 = Math.min(r.bottom, bar.bottom);
+            if (x0 >= x1 || y0 >= y1) continue;
+            const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+            const at = document.elementFromPoint(x, y);
+            if (at === snackbar || snackbar.contains(at)) return null;
+            return `(${Math.round(x)}, ${Math.round(y)}) in ${innerWidth}x${innerHeight}: ` +
+                (at ? `${at.tagName.toLowerCase()}.${at.className} ${at.getAttribute('data-testid') ?? ''}` : 'nothing') +
+                ' paints over the snackbar';
+        }
+        return 'no row sits under the snackbar — the list does not overflow';
+        """;
+
     [When(@"I open the seeded podcast")]
     public void WhenOpenSeededPodcast()
     {
@@ -142,6 +165,14 @@ public sealed class EpisodeProgressSteps(WebView web, Native native)
         web.WaitUntil(() => SeedSteps.SeededEpisodes.All(episode =>
             MarkCount($"[data-testid=\"episode-{episode.Id}\"] .trailing svg.icon.success") == 1),
             "not every episode row showed the watched check");
+
+    [Then(@"the snackbar floats over the rows beneath it")]
+    public void ThenSnackbarFloatsOverRows()
+    {
+        web.Eventually(() => web.Exists("snackbar"), Is.True, "marking the show watched showed no snackbar");
+        var problem = web.Run(SnackbarCoversRow) as string;
+        Assert.That(problem, Is.Null, problem ?? "the snackbar covered no row");
+    }
 
     [Then(@"the row of ""(.*)"" shows no download mark")]
     public void ThenRowShowsNoDownloadMark(string title)
