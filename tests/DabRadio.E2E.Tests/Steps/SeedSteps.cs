@@ -23,6 +23,10 @@ public sealed class SeedSteps(Native native, WebView web)
     /// <summary>The silent stream e2e-run.sh serves from the host loopback; adb reverse maps it onto the emulator's own 127.0.0.1.</summary>
     private const string StreamUrl = "http://127.0.0.1:8765/silence.wav";
 
+    /// <summary>The dead stream the error scenario seeds: nothing listens on the emulator's port 9, so every
+    /// attempt is refused at once and the retry window closes into the error card without long waits.</summary>
+    private const string DeadStreamUrl = "http://127.0.0.1:9/silence.wav";
+
     /// <summary>The one show the episode scenarios seed; e2e-run.sh serves its feed beside the silent stream.</summary>
     internal const string ShowId = "e2e-show-1";
     internal const string ShowName = "E2E Test Podcast";
@@ -64,12 +68,12 @@ public sealed class SeedSteps(Native native, WebView web)
     public void SeedDeviceData()
     {
         var package = AppiumSetup.App.Package;
-        Write(package, "files/stations.json", JsonSerializer.Serialize(new { FetchedAt = DateTimeOffset.UtcNow, Stations = Seeded.Select(Station) }));
+        Write(package, "files/stations.json", JsonSerializer.Serialize(new { FetchedAt = DateTimeOffset.UtcNow, Stations = Seeded.Select(s => Station(s, StreamUrl)) }));
         Write(package, $"shared_prefs/{package}_preferences.xml",
             $$"""
             <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
             <map>
-                <string name="last-station">{{SecurityElement.Escape(JsonSerializer.Serialize(Station(Seeded[0])))}}</string>
+                <string name="last-station">{{SecurityElement.Escape(JsonSerializer.Serialize(Station(Seeded[0], StreamUrl)))}}</string>
             </map>
             """);
         AppiumSetup.Adb.Shell("am", "force-stop", package);
@@ -81,7 +85,18 @@ public sealed class SeedSteps(Native native, WebView web)
     public void SeedStationList()
     {
         var package = AppiumSetup.App.Package;
-        Write(package, "files/stations.json", JsonSerializer.Serialize(new { FetchedAt = DateTimeOffset.UtcNow, Stations = Seeded.Select(Station) }));
+        Write(package, "files/stations.json", JsonSerializer.Serialize(new { FetchedAt = DateTimeOffset.UtcNow, Stations = Seeded.Select(s => Station(s, StreamUrl)) }));
+        AppiumSetup.Adb.Shell("am", "force-stop", package);
+        native.Launch();
+    }
+
+    /// <summary>Seeds the list around a dead stream and no last station, so the scenario tunes the station itself
+    /// and playback fails for good — the error-card scenario's seed.</summary>
+    [Given(@"^the device holds a seeded station list with a dead stream$")]
+    public void SeedDeadStreamStationList()
+    {
+        var package = AppiumSetup.App.Package;
+        Write(package, "files/stations.json", JsonSerializer.Serialize(new { FetchedAt = DateTimeOffset.UtcNow, Stations = Seeded.Select(s => Station(s, DeadStreamUrl)) }));
         AppiumSetup.Adb.Shell("am", "force-stop", package);
         native.Launch();
     }
@@ -119,8 +134,8 @@ public sealed class SeedSteps(Native native, WebView web)
             $"home did not show the seeded station {Seeded[0].Name}");
     }
 
-    private static object Station((string Uuid, string Name) station) =>
-        new { StationUuid = station.Uuid, Name = station.Name, StreamUrl = StreamUrl, Favicon = (string?)null, Codec = (string?)null, Bitrate = (int?)null, Hls = false };
+    private static object Station((string Uuid, string Name) station, string streamUrl) =>
+        new { StationUuid = station.Uuid, Name = station.Name, StreamUrl = streamUrl, Favicon = (string?)null, Codec = (string?)null, Bitrate = (int?)null, Hls = false };
 
     private static void Write(string package, string path, string content)
     {

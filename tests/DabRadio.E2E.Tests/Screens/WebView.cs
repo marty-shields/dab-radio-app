@@ -97,6 +97,9 @@ public sealed class WebView
         }
     }
 
+    /// <summary>Sends the Enter key to the input, as the keyboard's search key does.</summary>
+    public void Submit(string testId) => Find(testId).SendKeys(Keys.Enter);
+
     /// <summary>Empties the input with Backspace, so the page sees the change.</summary>
     public void Clear(string testId)
     {

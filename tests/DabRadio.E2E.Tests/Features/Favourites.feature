@@ -23,6 +23,7 @@ Feature: Favourites
 
   # The seeded show starts saved (Given), so the scenario reaches the star through the episode screen and
   # unsaves it there — the star's only home now.
+  @smoke
   Scenario: The episode screen's star unsaves the show
     Given the device holds a seeded podcast show
     When I open the seeded podcast

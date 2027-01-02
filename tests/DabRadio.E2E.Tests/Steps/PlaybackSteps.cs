@@ -30,4 +30,11 @@ public sealed class PlaybackSteps(WebView web)
             $"playing or a playback error within {seconds}s",
             TimeSpan.FromSeconds(seconds));
     }
+
+    [Then(@"home shows the playback error card within (.*) seconds")]
+    public void ThenHomeShowsThePlaybackErrorCard(int seconds)
+    {
+        web.WaitUntil(() => web.Exists("home-error"), $"the error card within {seconds}s", TimeSpan.FromSeconds(seconds));
+        Assert.That(web.Text("home-error-reason"), Is.Not.Empty, "the error card carried no reason");
+    }
 }
