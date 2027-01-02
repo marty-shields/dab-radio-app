@@ -3,7 +3,8 @@ using Reqnroll;
 
 namespace DabRadio.E2E.Tests.Steps;
 
-/// <summary>The favourites flow: the star on Home's card saves the tuned station, and Stations groups it under "Favourites".</summary>
+/// <summary>The favourites flow: the star on Home's card saves the tuned station and the star on the episode
+/// screen's top bar saves the show, and the lists group favourites under "Favourites".</summary>
 [Binding]
 public sealed class FavouritesSteps(WebView web)
 {
@@ -57,6 +58,28 @@ public sealed class FavouritesSteps(WebView web)
             Is.EqualTo(new[] { $"E|station-{SeedSteps.Seeded[0].Uuid},station-{SeedSteps.Seeded[1].Uuid}" }),
             "with nothing saved, both stations sit under their letter again");
     }
+
+    [Then(@"the show's star shows saved")]
+    public void ThenShowStarSaved() => StarIs("Saved");
+
+    [Then(@"the show's star shows unsaved")]
+    public void ThenShowStarUnsaved() => StarIs("Save show");
+
+    [When(@"I tap the show's star")]
+    public void WhenTapTheShowStar() => web.Tap("favourite");
+
+    [When(@"I go back to the Podcasts tab")]
+    public void WhenGoBackToThePodcastsTab()
+    {
+        web.Tap("back");
+        web.WaitUntil(() => web.Exists("nav-podcasts"), "the back did not return to the Podcasts tab");
+        web.Tap("nav-podcasts");
+    }
+
+    [Then(@"the Podcasts tab shows no Favourites group")]
+    public void ThenPodcastsTabShowsNoFavouritesGroup() =>
+        web.Eventually(() => web.Exists($"podcast-{SeedSteps.ShowId}"), Is.False,
+            "the unstarred show still sits under Favourites");
 
     private void StarIs(string label) =>
         web.Eventually(() => web.Attribute("favourite", "aria-label"), Is.EqualTo(label), $"the star did not show {label}");

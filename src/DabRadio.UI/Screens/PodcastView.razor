@@ -15,12 +15,6 @@
         else
         {
             <Card TestId="now-playing">
-                <div class="favourite-row">
-                    <IconButton Icon="@(IsFavourite ? IconName.StarFilled : IconName.Star)"
-                                AriaLabel="@(IsFavourite ? "Saved" : "Save show")"
-                                TestId="favourite"
-                                OnClick="OnToggleFavourite" />
-                </div>
                 <div class="playing">
                     <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
                     <Typography Variant="TextVariant.Heading" As="TextElement.H2" TestId="episode-name">@Episode.Title</Typography>
@@ -85,10 +79,6 @@
     [Parameter]
     public PlayerState State { get; set; }
 
-    /// <summary>True when the playing episode's show is saved as a favourite; the star shows filled.</summary>
-    [Parameter]
-    public bool IsFavourite { get; set; }
-
     /// <summary>Where the playing episode has reached; the bar's value and elapsed label.</summary>
     [Parameter]
     public TimeSpan Position { get; set; }
@@ -109,10 +99,6 @@
     /// <summary>Raised when Play is tapped; carries the playing episode.</summary>
     [Parameter]
     public EventCallback<PodcastEpisode> OnPlay { get; set; }
-
-    /// <summary>Raised when the star is tapped; toggles the playing episode's show's saved state.</summary>
-    [Parameter]
-    public EventCallback OnToggleFavourite { get; set; }
 
     /// <summary>Raised when the progress bar is tapped or dragged; carries the chosen position.</summary>
     [Parameter]

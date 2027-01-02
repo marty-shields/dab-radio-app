@@ -11,6 +11,10 @@
             {
                 <IconButton Icon="IconName.Check" AriaLabel="Mark all watched" TestId="mark-all-watched" OnClick="OnMarkAllWatched" />
             }
+            <IconButton Icon="@(IsFavourite ? IconName.StarFilled : IconName.Star)"
+                        AriaLabel="@(IsFavourite ? "Saved" : "Save show")"
+                        TestId="favourite"
+                        OnClick="OnToggleFavourite" />
         }
     </Actions>
     <Status>
@@ -110,6 +114,10 @@
     [Parameter]
     public bool MarkingAll { get; set; }
 
+    /// <summary>True when the show is saved as a favourite; the top bar's star shows filled.</summary>
+    [Parameter]
+    public bool IsFavourite { get; set; }
+
     /// <summary>Raised when the back button is tapped.</summary>
     [Parameter]
     public EventCallback OnBack { get; set; }
@@ -137,6 +145,10 @@
     /// <summary>Raised when the top bar's tick is tapped; marks every episode of the show watched.</summary>
     [Parameter]
     public EventCallback OnMarkAllWatched { get; set; }
+
+    /// <summary>Raised when the top bar's star is tapped; toggles the show's saved state.</summary>
+    [Parameter]
+    public EventCallback OnToggleFavourite { get; set; }
 
     /// <summary>Raised when an unwatched row's Mark watched chip is tapped; carries the episode.</summary>
     [Parameter]

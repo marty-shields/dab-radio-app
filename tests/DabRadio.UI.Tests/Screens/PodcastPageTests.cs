@@ -1,32 +1,20 @@
 using System.Reflection;
 using DabRadio.Core.Domain;
 using DabRadio.Core.Services;
-using DabRadio.UI.Logging;
 using DabRadio.UI.Playback;
 using DabRadio.UI.Screens;
 using DabRadio.UI.Stories.Samples;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Testing;
 
 namespace DabRadio.UI.Tests.Screens;
 
-/// <summary>Podcasts shows the playing episode: restored paused on a cold start, playing or failed while the player runs; its star saves the episode's show and the list under the card holds the saved shows.</summary>
+/// <summary>Podcasts shows the playing episode: restored paused on a cold start, playing or failed while the player runs; the list under the card holds the saved shows.</summary>
 public class PodcastPageTests : ComponentTestBase
 {
     private static readonly PodcastEpisode Episode = SampleData.PodcastEpisodes[0]; // Ep 118, The Daily Build.
     private static readonly PodcastShow Show = SampleData.PodcastShows[0]; // The Daily Build, the episode's show.
-
-    private FakeLogger<PodcastPage> logger = null!;
-
-    [SetUp]
-    public void SetUp()
-    {
-        logger = new FakeLogger<PodcastPage>();
-        Context.Services.AddSingleton<ILogger<PodcastPage>>(logger);
-    }
 
     [Test]
     public async Task Nav_PodcastsItemCurrentRadioReturns()
@@ -240,63 +228,6 @@ public class PodcastPageTests : ComponentTestBase
         await WaitForRendererAsync();
 
         Assert.That(cut.Find("[data-testid=podcast-show-unscripted]").TextContent, Does.Contain("Software Unscripted"));
-    }
-
-    [Test]
-    public async Task Star_SavesTheEpisodesShowAndFillsTheStar()
-    {
-        Player.Show(Episode);
-        var cut = Context.Render<PodcastPage>();
-
-        await cut.Find("[data-testid=favourite]").ClickAsync();
-        await WaitForRendererAsync();
-
-        var saved = await SavedPodcasts.GetSavedAsync();
-        Assert.Multiple(() =>
-        {
-            Assert.That(saved, Is.EqualTo(new[] { Show }), "the show is looked up by the episode's show id");
-            Assert.That(PodcastSearch.Lookups, Is.EqualTo(1));
-            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
-        });
-    }
-
-    [Test]
-    public async Task Star_Twice_UnsavesTheShow()
-    {
-        Player.Show(Episode);
-        await SavedPodcasts.SaveAsync(Show);
-        var cut = Context.Render<PodcastPage>();
-        await WaitForRendererAsync();
-        Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
-
-        await cut.Find("[data-testid=favourite]").ClickAsync();
-        await WaitForRendererAsync();
-
-        var saved = await SavedPodcasts.GetSavedAsync();
-        Assert.Multiple(() =>
-        {
-            Assert.That(saved, Is.Empty);
-            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save show"));
-            Assert.That(PodcastSearch.Lookups, Is.EqualTo(0), "unsaving needs no lookup");
-        });
-    }
-
-    [Test]
-    public async Task Star_WhenTheLookupFails_LogsAndSavesNothing()
-    {
-        Player.Show(Episode);
-        PodcastSearch.LookupFails = true;
-        var cut = Context.Render<PodcastPage>();
-
-        await cut.Find("[data-testid=favourite]").ClickAsync();
-        await WaitForRendererAsync();
-
-        var saved = await SavedPodcasts.GetSavedAsync();
-        Assert.Multiple(() =>
-        {
-            Assert.That(saved, Is.Empty);
-            Assert.That(LoggedEvents.Of(logger).Select(e => e.Id), Does.Contain(UiEvent.PodcastShowSaveFailed));
-        });
     }
 
     [Test]

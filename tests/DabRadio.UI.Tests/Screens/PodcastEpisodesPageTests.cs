@@ -591,6 +591,47 @@ public class PodcastEpisodesPageTests : ComponentTestBase
     }
 
     [Test]
+    public async Task Star_SavesTheShow()
+    {
+        var cut = RenderShow(); // Unsaved: resolution looks the show up once, and the star's tap must not look again.
+        await WaitForRendererAsync();
+        var lookups = PodcastSearch.Lookups;
+
+        Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save show"));
+
+        await cut.Find("[data-testid=favourite]").ClickAsync();
+        await WaitForRendererAsync();
+
+        var saved = await SavedPodcasts.GetSavedAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Is.EqualTo(new[] { Show }), "the star saves the whole show");
+            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"), "the star fills");
+            Assert.That(PodcastSearch.Lookups, Is.EqualTo(lookups), "the star's path does no iTunes lookup");
+        });
+    }
+
+    [Test]
+    public async Task Star_Twice_UnsavesTheShowWithoutALookup()
+    {
+        await SavedPodcasts.SaveAsync(Show);
+        var cut = RenderShow();
+        await WaitForRendererAsync();
+        Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
+
+        await cut.Find("[data-testid=favourite]").ClickAsync();
+        await WaitForRendererAsync();
+
+        var saved = await SavedPodcasts.GetSavedAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Is.Empty);
+            Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save show"));
+            Assert.That(PodcastSearch.Lookups, Is.EqualTo(0), "the saved record feeds the screen; unsaving needs no lookup");
+        });
+    }
+
+    [Test]
     public void Back_ReturnsToThePodcastsTab()
     {
         var nav = Context.Services.GetRequiredService<NavigationManager>();
