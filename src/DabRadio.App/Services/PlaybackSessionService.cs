@@ -143,7 +143,7 @@ public sealed partial class PlaybackSessionService : MediaSessionService
         {
             var saved = await progress!.GetAsync(episode.Id);
             // The cast is safe: an episode's position in milliseconds stays far inside an int's ~24.8 days.
-            var positionMs = saved is { Watched: false, PositionSeconds: > 0 } ? (int)(saved.PositionSeconds * 1000) : 0;
+            var positionMs = (int)EpisodeProgress.RecordResumePosition(saved).TotalMilliseconds;
             future.SetResult(new MediaSession.MediaItemsWithStartPosition(new[] { item }, positionMs, 0));
         }
     }

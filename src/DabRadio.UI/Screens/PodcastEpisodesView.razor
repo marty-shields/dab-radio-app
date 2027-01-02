@@ -64,7 +64,7 @@
                     var queued = queuedIdSet.Contains(episode.Id);
                     var watched = saved is { Watched: true };
                     var downloaded = !downloading && !queued && downloadsById.ContainsKey(episode.Id);
-                    var aside = saved is { Watched: false, PositionSeconds: > 0 } ? RemainingText(saved) : null;
+                    var aside = RemainingText(saved);
                     <ListRow Text="@episode.Title" Detail="@DetailText(episode, downloading, queued)" Aside="@aside"
                              Trailing="@TrailingMark(downloading, queued, watched, downloaded)"
                              SwipeActions="@ActionsFor(episode, watched, downloaded, downloading, queued)"
@@ -176,6 +176,9 @@
 
     private int visibleCount = ChunkSize;
     private IReadOnlyList<PodcastEpisode>? seenEpisodes;
+    private IReadOnlyList<EpisodeProgressRecord>? seenProgress;
+    private IReadOnlyList<EpisodeDownloadRecord>? seenDownloads;
+    private IReadOnlyList<string>? seenQueuedIds;
     private Dictionary<string, EpisodeProgressRecord> progressById = [];
     private Dictionary<string, EpisodeDownloadRecord> downloadsById = [];
     private HashSet<string> queuedIdSet = [];
@@ -191,19 +194,49 @@
             visibleCount = ChunkSize;
         }
 
-        progressById = Progress.ToDictionary(p => p.Id);
-        downloadsById = Downloads.ToDictionary(d => d.Id);
-        queuedIdSet = QueuedIds.ToHashSet();
+        // The row lookups rebuild only when the parameter they read is replaced; an unrelated parameter
+        // change keeps the memoized ones.
+        if (!ReferenceEquals(Progress, seenProgress))
+        {
+            seenProgress = Progress;
+            progressById = Progress.ToDictionary(p => p.Id);
+        }
+
+        if (!ReferenceEquals(Downloads, seenDownloads))
+        {
+            seenDownloads = Downloads;
+            downloadsById = Downloads.ToDictionary(d => d.Id);
+        }
+
+        if (!ReferenceEquals(QueuedIds, seenQueuedIds))
+        {
+            seenQueuedIds = QueuedIds;
+            queuedIdSet = QueuedIds.ToHashSet();
+        }
+
         return Task.CompletedTask;
     }
 
     private void ShowMore() => visibleCount = Math.Min(visibleCount + ChunkSize, Episodes.Count);
 
-    /// <summary>The detail line: the download's state while one runs, else the episode's published date.</summary>
-    private string? DetailText(PodcastEpisode episode, bool downloading, bool queued) =>
-        downloading ? (Percent is int percent ? $"Downloading · {percent}%" : "Downloading")
-        : queued ? "Queued"
-        : episode.PublishedText;
+    /// <summary>The detail line: the download's state while one runs, else the published date and duration as
+    /// "28 Jan 2026 · 48 min", or the one part that exists when the other is missing.</summary>
+    private string? DetailText(PodcastEpisode episode, bool downloading, bool queued)
+    {
+        if (downloading)
+        {
+            return Percent is int percent ? $"Downloading · {percent}%" : "Downloading";
+        }
+
+        if (queued)
+        {
+            return "Queued";
+        }
+
+        var published = episode.PublishedText;
+        var duration = episode.DurationText;
+        return published is not null && duration is not null ? $"{published} · {duration}" : published ?? duration;
+    }
 
     /// <summary>The trailing mark: none while a download runs or waits, the ✓ when watched, the ⬇ when downloaded.</summary>
     private static RenderFragment? TrailingMark(bool downloading, bool queued, bool watched, bool downloaded)
@@ -267,7 +300,13 @@
             OnClick = EventCallback.Factory.Create(this, () => OnDownload.InvokeAsync(episode)),
         };
 
-    /// <summary>The remaining whole minutes, at least 1.</summary>
-    private static string RemainingText(EpisodeProgressRecord saved) =>
-        $"{Math.Max(1, (int)Math.Floor((saved.DurationSeconds - saved.PositionSeconds) / 60))} min left";
+    /// <summary>The "N min left" aside of a row with a resumable saved position — the resume rule the playback
+    /// sites share — or null when the row carries none.</summary>
+    private static string? RemainingText(EpisodeProgressRecord? saved)
+    {
+        var resume = EpisodeProgress.RecordResumePosition(saved);
+        return saved is { } row && resume > TimeSpan.Zero
+            ? $"{Math.Max(1, (int)Math.Floor((row.DurationSeconds - row.PositionSeconds) / 60))} min left"
+            : null;
+    }
 }

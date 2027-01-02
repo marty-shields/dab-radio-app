@@ -7,23 +7,14 @@ using SQLite;
 
 namespace DabRadio.Core.Data;
 
-/// <summary>
-/// Reads and writes the <see cref="EpisodeDownloadRecord"/> rows, each call through the <see cref="DatabaseGate"/>
-/// after the schema is initialised on first use. A failed operation — an unusable path, a corrupt row — logs one
-/// 1506 line and behaves as "no data"; the failure is cached, so later calls fail the same way without retrying.
-/// </summary>
-internal sealed partial class EpisodeDownloadStore : IEpisodeDownloadStore
+/// <summary>Reads and writes the <see cref="EpisodeDownloadRecord"/> rows; a failed operation logs one 1506 line.</summary>
+internal sealed partial class EpisodeDownloadStore : StoreBase, IEpisodeDownloadStore
 {
-    private readonly SQLiteAsyncConnection connection;
-    private readonly DatabaseGate gate;
     private readonly ILogger<EpisodeDownloadStore> logger;
-    private readonly object initLock = new();
-    private Task? initialization;
 
     public EpisodeDownloadStore(SQLiteAsyncConnection connection, DatabaseGate gate, ILogger<EpisodeDownloadStore> logger)
+        : base(connection, gate)
     {
-        this.connection = connection;
-        this.gate = gate;
         this.logger = logger;
     }
 
@@ -34,68 +25,19 @@ internal sealed partial class EpisodeDownloadStore : IEpisodeDownloadStore
             services.GetRequiredService<DatabaseGate>(),
             services.GetRequiredService<ILogger<EpisodeDownloadStore>>());
 
-    /// <summary>Initialises the schema on the first use; the result is kept, a failure included.</summary>
-    private Task EnsureReadyAsync()
-    {
-        lock (initLock)
-        {
-            return initialization ??= gate.RunAsync(() => new DatabaseInitializer(connection).InitializeAsync());
-        }
-    }
+    protected override void LogStoreFailed(Exception error) => Log.StoreFailed(logger, error.Message);
 
-    public async Task<EpisodeDownloadRecord?> GetAsync(string id)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            return await gate.RunAsync(async () => await connection.FindAsync<EpisodeDownloadRecord>(id));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-            return null;
-        }
-    }
+    public Task<EpisodeDownloadRecord?> GetAsync(string id) =>
+        RunSafelyAsync<EpisodeDownloadRecord?>(async () => await Connection.FindAsync<EpisodeDownloadRecord>(id), null);
 
-    public async Task<IReadOnlyList<EpisodeDownloadRecord>> AllAsync()
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            return await gate.RunAsync(async () => await connection.Table<EpisodeDownloadRecord>().ToListAsync());
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-            return [];
-        }
-    }
+    public Task<IReadOnlyList<EpisodeDownloadRecord>> AllAsync() =>
+        RunSafelyAsync<IReadOnlyList<EpisodeDownloadRecord>>(async () => await Connection.Table<EpisodeDownloadRecord>().ToListAsync(), []);
 
-    public async Task SaveAsync(EpisodeDownloadRecord record)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            await gate.RunAsync(async () => await connection.InsertOrReplaceAsync(record));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-        }
-    }
+    public Task SaveAsync(EpisodeDownloadRecord record) =>
+        RunSafelyAsync(() => Connection.InsertOrReplaceAsync(record));
 
-    public async Task RemoveAsync(string id)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            await gate.RunAsync(async () => await connection.DeleteAsync<EpisodeDownloadRecord>(id));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-        }
-    }
+    public Task RemoveAsync(string id) =>
+        RunSafelyAsync(() => Connection.DeleteAsync<EpisodeDownloadRecord>(id));
 
     public async Task<string> ResolvePlaybackUrlAsync(PodcastEpisode episode)
     {

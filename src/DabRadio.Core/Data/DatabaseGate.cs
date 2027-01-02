@@ -5,7 +5,6 @@ internal sealed class DatabaseGate
 {
     private readonly SemaphoreSlim semaphore = new(1, 1);
 
-    /// <summary>Waits for earlier work to finish, then runs <paramref name="work"/>.</summary>
     public Task RunAsync(Func<Task> work) =>
         RunAsync(async () =>
         {

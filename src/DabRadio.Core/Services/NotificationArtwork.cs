@@ -15,21 +15,27 @@ public sealed class NotificationArtwork : IDisposable
     private const int MaxArtworkBytes = 2 * 1024 * 1024;
 
     /// <summary>Artwork arrives or the notification simply carries no art; ten seconds covers a slow image without outlasting the play.</summary>
-    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>The named client the app's registration configures; the factory pool resolves it by this name.</summary>
+    public const string HttpClientName = "notification-artwork";
 
     private readonly string cacheDirectory;
     private readonly HttpClient http;
 
-    public NotificationArtwork(string cacheDirectory)
-        : this(new HttpClientHandler(), cacheDirectory)
+    /// <summary>Builds the artwork fetcher over an HttpClient the app's registration configures; its connection
+    /// comes from the shared factory pool.</summary>
+    public NotificationArtwork(HttpClient http, string cacheDirectory)
     {
+        this.http = http;
+        this.cacheDirectory = cacheDirectory;
     }
 
     /// <param name="handler">The download transport; tests swap in a fake, the app uses the default handler.</param>
     internal NotificationArtwork(HttpMessageHandler handler, string cacheDirectory)
+        : this(new HttpClient(handler), cacheDirectory)
     {
-        this.cacheDirectory = cacheDirectory;
-        http = new HttpClient(handler) { Timeout = DownloadTimeout };
+        http.Timeout = DownloadTimeout;
     }
 
     /// <summary>The cached artwork bytes for the url, or null when nothing is cached or the cache can't be read.</summary>

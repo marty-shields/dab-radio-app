@@ -95,9 +95,7 @@ public sealed class FakeStationPlayer : IStationPlayer
         }
 
         var saved = await progress.GetAsync(episode.Id);
-        Position = saved is { Watched: false, PositionSeconds: > 0 }
-            ? TimeSpan.FromSeconds(saved.PositionSeconds)
-            : TimeSpan.Zero;
+        Position = EpisodeProgress.RecordResumePosition(saved);
     }
 
     // Test helpers

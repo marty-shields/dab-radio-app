@@ -22,6 +22,9 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
     /// <summary>How long a removed episode's file stays on disk for the Undo snackbar before it is deleted.</summary>
     public static readonly TimeSpan RemoveGrace = TimeSpan.FromSeconds(10);
 
+    /// <summary>The named client the app's registration configures; the factory pool resolves it by this name.</summary>
+    public const string HttpClientName = "episode-downloader";
+
     /// <summary>The read buffer for the download stream.</summary>
     private const int BufferSize = 81_920;
 
@@ -35,6 +38,14 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
     private readonly HttpClient http;
     private readonly TimeSpan removeGrace;
     private readonly object sync = new();
+
+    // How the five public methods move an episode between the three collections:
+    // queue — DownloadAsync appends, the pump takes the head, CancelAsync drops a queued entry.
+    // waiting — the caller's completion: DownloadAsync adds, Complete resolves, CancelAsync marks a
+    // queued one Cancelled, DeleteAsync awaits the in-flight one.
+    // pendingRemovals — a file held for Undo: RemoveAsync adds, UndoRemoveAsync takes back,
+    // DownloadAsync supersedes (cancels the deferred delete), DeleteAfterGraceAsync deletes only
+    // while still held.
     private readonly List<PodcastEpisode> queue = [];
     private readonly Dictionary<string, TaskCompletionSource<ReadResult<EpisodeDownloadResult>>> waiting = new();
     private readonly Dictionary<string, PendingRemoval> pendingRemovals = new();
@@ -44,21 +55,23 @@ public sealed partial class EpisodeDownloader : IEpisodeDownloader, IDisposable
     private CancellationTokenSource? activeCancellation;
     private bool orphansCleaned;
 
-    public EpisodeDownloader(string downloadsDirectory, IEpisodeDownloadStore store, TimeProvider clock, ILogger<EpisodeDownloader> logger)
-        : this(new HttpClientHandler(), downloadsDirectory, store, clock, logger, RemoveGrace)
+    /// <summary>Builds the downloader over an HttpClient the app's registration configures; its connection
+    /// comes from the shared factory pool.</summary>
+    public EpisodeDownloader(HttpClient http, string downloadsDirectory, IEpisodeDownloadStore store, TimeProvider clock, ILogger<EpisodeDownloader> logger)
     {
+        this.http = http;
+        this.downloadsDirectory = downloadsDirectory;
+        this.store = store;
+        this.clock = clock;
+        this.logger = logger;
     }
 
     /// <param name="handler">The download transport; tests swap in a fake, the app uses the default handler.</param>
     /// <param name="removeGrace">How long a removed file stays for Undo; the app uses <see cref="RemoveGrace"/>, tests a short one.</param>
     internal EpisodeDownloader(HttpMessageHandler handler, string downloadsDirectory, IEpisodeDownloadStore store, TimeProvider clock, ILogger<EpisodeDownloader> logger, TimeSpan removeGrace)
+        : this(new HttpClient(handler), downloadsDirectory, store, clock, logger)
     {
-        this.downloadsDirectory = downloadsDirectory;
-        this.store = store;
-        this.clock = clock;
-        this.logger = logger;
         this.removeGrace = removeGrace;
-        http = new HttpClient(handler);
         // The 100 s default would time an episode's whole body, not just its headers, so a long one would fail
         // mid-stream; progress rides callbacks and a stalled download stays user-cancellable, so none applies.
         http.Timeout = Timeout.InfiniteTimeSpan;

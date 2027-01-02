@@ -31,6 +31,13 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
 
     private readonly HttpClient http;
 
+    /// <summary>Builds the client over an HttpClient the app's registration configures; its connection comes
+    /// from the shared factory pool.</summary>
+    public RadioBrowserClient(HttpClient http)
+    {
+        this.http = http;
+    }
+
     public RadioBrowserClient()
         : this(new HttpClientHandler())
     {
@@ -39,12 +46,18 @@ public sealed partial class RadioBrowserClient : IRadioBrowserClient, IDisposabl
     internal RadioBrowserClient(HttpMessageHandler handler)
     {
         http = new HttpClient(handler);
-        // A stalled request must fail into the retry path, not hang playback on "Buffering" forever.
-        http.Timeout = TimeSpan.FromSeconds(15);
+        ApplyRequestDefaults(http);
+    }
+
+    /// <summary>The request defaults the app's registration and the direct-construction seams share: a stalled
+    /// request must fail into the retry path, not hang playback on "Buffering" forever, and the API asks every
+    /// client to identify itself.</summary>
+    internal static void ApplyRequestDefaults(HttpClient http)
+    {
+        http.Timeout = HttpRead.RequestTimeout;
         http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
     }
 
-    /// <summary>Releases the client's HTTP connection.</summary>
     public void Dispose() => http.Dispose();
 
     public async Task<ReadResult<IReadOnlyList<Station>>> SearchAsync(CancellationToken cancellationToken = default)

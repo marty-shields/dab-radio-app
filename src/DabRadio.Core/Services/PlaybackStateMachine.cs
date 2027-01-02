@@ -77,10 +77,15 @@ public sealed class PlaybackStateMachine
         lock (gate) { SetState(PlayerState.Buffering); }
     }
 
-    /// <summary>Reports audio playing; shows Playing.</summary>
+    /// <summary>Reports audio playing; shows Playing and clears the last failure's reason, so a success
+    /// after failures leaves no stale error on the UI.</summary>
     public void OnPlaying()
     {
-        lock (gate) { SetState(PlayerState.Playing); }
+        lock (gate)
+        {
+            errorReason = null;
+            SetState(PlayerState.Playing);
+        }
     }
 
     /// <summary>Reports audio halted while the station stays tuned; shows Stopped.</summary>

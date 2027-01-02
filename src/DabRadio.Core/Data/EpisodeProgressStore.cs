@@ -7,26 +7,18 @@ using SQLite;
 
 namespace DabRadio.Core.Data;
 
-/// <summary>
-/// Reads and writes the <see cref="EpisodeProgressRecord"/> rows, each call through the <see cref="DatabaseGate"/>
-/// after the schema is initialised on first use. A failed operation — an unusable path, a corrupt row — logs one
-/// 1403 line and behaves as "no data"; the failure is cached, so later calls fail the same way without retrying.
-/// </summary>
-internal sealed partial class EpisodeProgressStore : IEpisodeProgressStore
+/// <summary>Reads and writes the <see cref="EpisodeProgressRecord"/> rows; a failed operation logs a 1403 line —
+/// one per failed batch in the batch write.</summary>
+internal sealed partial class EpisodeProgressStore : StoreBase, IEpisodeProgressStore
 {
     private const int BatchSize = 500;
 
-    private readonly SQLiteAsyncConnection connection;
-    private readonly DatabaseGate gate;
     private readonly TimeProvider clock;
     private readonly ILogger<EpisodeProgressStore> logger;
-    private readonly object initLock = new();
-    private Task? initialization;
 
     public EpisodeProgressStore(SQLiteAsyncConnection connection, DatabaseGate gate, TimeProvider clock, ILogger<EpisodeProgressStore> logger)
+        : base(connection, gate)
     {
-        this.connection = connection;
-        this.gate = gate;
         this.clock = clock;
         this.logger = logger;
     }
@@ -39,59 +31,19 @@ internal sealed partial class EpisodeProgressStore : IEpisodeProgressStore
             services.GetRequiredService<TimeProvider>(),
             services.GetRequiredService<ILogger<EpisodeProgressStore>>());
 
-    /// <summary>Initialises the schema on the first use; the result is kept, a failure included.</summary>
-    private Task EnsureReadyAsync()
-    {
-        lock (initLock)
-        {
-            return initialization ??= gate.RunAsync(() => new DatabaseInitializer(connection).InitializeAsync());
-        }
-    }
+    protected override void LogStoreFailed(Exception error) => Log.StoreFailed(logger, error.Message);
 
-    public async Task SaveProgressAsync(PodcastEpisode episode, TimeSpan position, TimeSpan duration)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            await gate.RunAsync(async () =>
-                await connection.InsertOrReplaceAsync(
-                    EpisodeProgressRecord.From(episode, position.TotalSeconds, duration.TotalSeconds, clock.GetUtcNow())));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-        }
-    }
+    public Task SaveProgressAsync(PodcastEpisode episode, TimeSpan position, TimeSpan duration) =>
+        RunSafelyAsync(() => Connection.InsertOrReplaceAsync(
+            EpisodeProgressRecord.From(episode, position.TotalSeconds, duration.TotalSeconds, clock.GetUtcNow())));
 
-    public async Task<EpisodeProgressRecord?> GetAsync(string id)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            return await gate.RunAsync(async () => await connection.FindAsync<EpisodeProgressRecord>(id));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-            return null;
-        }
-    }
+    public Task<EpisodeProgressRecord?> GetAsync(string id) =>
+        RunSafelyAsync<EpisodeProgressRecord?>(async () => await Connection.FindAsync<EpisodeProgressRecord>(id), null);
 
-    public async Task MarkWatchedAsync(PodcastEpisode episode)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            // Replace overwrites any saved position with the watched row's zero.
-            await gate.RunAsync(async () =>
-                await connection.InsertOrReplaceAsync(
-                    EpisodeProgressRecord.From(episode, 0, 0, clock.GetUtcNow(), watched: true)));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-        }
-    }
+    public Task MarkWatchedAsync(PodcastEpisode episode) =>
+        // Replace overwrites any saved position with the watched row's zero.
+        RunSafelyAsync(() => Connection.InsertOrReplaceAsync(
+            EpisodeProgressRecord.From(episode, 0, 0, clock.GetUtcNow(), watched: true)));
 
     public async Task MarkWatchedBatchAsync(IReadOnlyList<PodcastEpisode> episodes)
     {
@@ -112,69 +64,46 @@ internal sealed partial class EpisodeProgressStore : IEpisodeProgressStore
 
         for (var start = 0; start < episodes.Count; start += BatchSize)
         {
-            try
-            {
-                var rows = episodes.Skip(start).Take(BatchSize)
-                    .Select(episode => EpisodeProgressRecord.From(episode, 0, 0, clock.GetUtcNow(), watched: true))
-                    .ToList();
-                await gate.RunAsync(() => connection.RunInTransactionAsync(db =>
-                {
-                    foreach (var row in rows)
-                    {
-                        db.InsertOrReplace(row);
-                    }
-                }));
-            }
-            catch (Exception ex)
-            {
-                // One failed batch logs its line; the batches after it still run.
-                Log.StoreFailed(logger, ex.Message);
-            }
+            await MarkBatchAsync(episodes, start);
         }
     }
 
-    public async Task UnmarkWatchedAsync(PodcastEpisode episode)
-    {
-        try
-        {
-            await EnsureReadyAsync();
-            await gate.RunAsync(async () => await connection.DeleteAsync<EpisodeProgressRecord>(episode.Id));
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-        }
-    }
+    public Task UnmarkWatchedAsync(PodcastEpisode episode) =>
+        RunSafelyAsync(() => Connection.DeleteAsync<EpisodeProgressRecord>(episode.Id));
 
-    public async Task<PodcastEpisode?> LastInProgressAsync()
-    {
-        try
+    public Task<PodcastEpisode?> LastInProgressAsync() =>
+        RunSafelyAsync<PodcastEpisode?>(async () =>
         {
-            await EnsureReadyAsync();
-            var record = await gate.RunAsync(async () => await connection.Table<EpisodeProgressRecord>()
+            var record = await Connection.Table<EpisodeProgressRecord>()
                 .Where(r => !r.Watched && r.PositionSeconds > 0)
                 .OrderByDescending(r => r.UpdatedUtc)
-                .FirstOrDefaultAsync());
+                .FirstOrDefaultAsync();
             return record?.ToEpisode();
-        }
-        catch (Exception ex)
-        {
-            Log.StoreFailed(logger, ex.Message);
-            return null;
-        }
-    }
+        }, null);
 
-    public async Task<IReadOnlyList<EpisodeProgressRecord>> AllAsync()
+    public Task<IReadOnlyList<EpisodeProgressRecord>> AllAsync() =>
+        RunSafelyAsync<IReadOnlyList<EpisodeProgressRecord>>(async () => await Connection.Table<EpisodeProgressRecord>().ToListAsync(), []);
+
+    /// <summary>Writes one batch of watched rows in a single transaction; one failed batch logs its line, and the
+    /// batches after it still run.</summary>
+    private async Task MarkBatchAsync(IReadOnlyList<PodcastEpisode> episodes, int start)
     {
         try
         {
-            await EnsureReadyAsync();
-            return await gate.RunAsync(async () => await connection.Table<EpisodeProgressRecord>().ToListAsync());
+            var rows = episodes.Skip(start).Take(BatchSize)
+                .Select(episode => EpisodeProgressRecord.From(episode, 0, 0, clock.GetUtcNow(), watched: true))
+                .ToList();
+            await Gate.RunAsync(() => Connection.RunInTransactionAsync(db =>
+            {
+                foreach (var row in rows)
+                {
+                    db.InsertOrReplace(row);
+                }
+            }));
         }
         catch (Exception ex)
         {
             Log.StoreFailed(logger, ex.Message);
-            return [];
         }
     }
 

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace DabRadio.Core.Services;
 
-/// <summary>Keeps the station list on disk for a day: served from the cache inside the TTL, re-fetched after it, and a failed fetch falls back to the stale list.</summary>
+/// <summary>Keeps the station list on disk for a day: served from the cache inside the TTL, re-fetched after it, and a failed fetch falls back to the stale list. The last deserialized file is kept in a field, so a second load inside the TTL never touches the disk.</summary>
 public sealed partial class StationCache : IStationCache
 {
     /// <summary>How long a fetched list is served without being re-fetched.</summary>
@@ -18,6 +18,9 @@ public sealed partial class StationCache : IStationCache
     private readonly TimeProvider clock;
     private readonly ILogger<StationCache> logger;
 
+    /// <summary>The last file read or stored, kept so a load inside the TTL needs no disk read; null before the first one.</summary>
+    private CacheFile? memo;
+
     public StationCache(string path, IRadioBrowserClient client, TimeProvider clock, ILogger<StationCache> logger)
     {
         this.path = path;
@@ -28,8 +31,8 @@ public sealed partial class StationCache : IStationCache
 
     public async Task<ReadResult<IReadOnlyList<Station>>> LoadAsync(CancellationToken cancellationToken = default)
     {
-        var cached = Read();
-        if (cached is not null && clock.GetUtcNow() - cached.FetchedAt < Ttl)
+        var cached = memo is { } fresh && IsFresh(fresh) ? fresh : await ReadAsync();
+        if (cached is not null && IsFresh(cached))
         {
             Log.CacheServed(logger, (int)(clock.GetUtcNow() - cached.FetchedAt).TotalHours);
             return new ReadResult<IReadOnlyList<Station>>(cached.Stations);
@@ -39,7 +42,9 @@ public sealed partial class StationCache : IStationCache
     }
 
     public async Task<ReadResult<IReadOnlyList<Station>>> RefreshAsync(CancellationToken cancellationToken = default) =>
-        await FetchAsync(Read(), cancellationToken);
+        await FetchAsync(await ReadAsync(), cancellationToken);
+
+    private bool IsFresh(CacheFile file) => clock.GetUtcNow() - file.FetchedAt < Ttl;
 
     private async Task<ReadResult<IReadOnlyList<Station>>> FetchAsync(CacheFile? cached, CancellationToken cancellationToken)
     {
@@ -51,16 +56,23 @@ public sealed partial class StationCache : IStationCache
             return cached is null ? new ReadFailed() : new ReadResult<IReadOnlyList<Station>>(cached.Stations);
         }
 
-        Store(stations);
+        await StoreAsync(stations);
         Log.FetchDone(logger, stations.Count);
         return new ReadResult<IReadOnlyList<Station>>(stations);
     }
 
-    private CacheFile? Read()
+    private async Task<CacheFile?> ReadAsync()
     {
         try
         {
-            return File.Exists(path) ? JsonSerializer.Deserialize<CacheFile>(File.ReadAllText(path), Json) : null;
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            var file = JsonSerializer.Deserialize<CacheFile>(await File.ReadAllTextAsync(path), Json);
+            memo = file;
+            return file;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -69,11 +81,13 @@ public sealed partial class StationCache : IStationCache
         }
     }
 
-    private void Store(IReadOnlyList<Station> stations)
+    private async Task StoreAsync(IReadOnlyList<Station> stations)
     {
         try
         {
-            File.WriteAllText(path, JsonSerializer.Serialize(new CacheFile(clock.GetUtcNow(), stations), Json));
+            var file = new CacheFile(clock.GetUtcNow(), stations);
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(file, Json));
+            memo = file;
             Log.CacheStored(logger);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

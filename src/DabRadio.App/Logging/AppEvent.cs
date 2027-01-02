@@ -1,6 +1,9 @@
 namespace DabRadio.App.Logging;
 
-/// <summary>Event ids of the App's log messages: 5000+, a block of 10 per group. Values never change once logged.</summary>
+/// <summary>
+/// Event ids of the App's log messages: 5000+, a block of 10 per group. Values never change once logged.
+/// Retired, never reused: 5055 (the foreground-promotion-failed log went with the plain foreground notification).
+/// </summary>
 internal enum AppEvent
 {
     /// <summary>Process started: version, version code, build, API level.</summary>
