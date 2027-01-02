@@ -104,32 +104,6 @@ public class PodcastViewTests : ComponentTestBase
     }
 
     [Test]
-    public async Task Star_TogglesAndShowsItsState()
-    {
-        var toggled = 0;
-        var cut = Context.Render<PodcastView>(p => p
-            .Add(x => x.Episode, Episode)
-            .Add(x => x.IsFavourite, false)
-            .Add(x => x.OnToggleFavourite, () => toggled++));
-
-        Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Save show"));
-
-        cut.Find("[data-testid=favourite]").Click();
-
-        Assert.That(toggled, Is.EqualTo(1));
-    }
-
-    [Test]
-    public void Star_Filled_whenTheShowIsSaved()
-    {
-        var cut = Context.Render<PodcastView>(p => p
-            .Add(x => x.Episode, Episode)
-            .Add(x => x.IsFavourite, true));
-
-        Assert.That(cut.Find("[data-testid=favourite]").GetAttribute("aria-label"), Is.EqualTo("Saved"));
-    }
-
-    [Test]
     public void card_has_no_mark_watched_button()
     {
         SeekModule();
@@ -144,7 +118,7 @@ public class PodcastViewTests : ComponentTestBase
             Assert.Multiple(() =>
             {
                 Assert.That(cut.FindAll("[data-testid=mark-watched]"), Is.Empty, $"watched management lives on the episode list, not the card, while {state}");
-                Assert.That(cut.Find("[data-testid=favourite]"), Is.Not.Null, $"the star stays the card's only corner button while {state}");
+                Assert.That(cut.FindAll("[data-testid=favourite]"), Is.Empty, $"the star lives on the episode screen, not the card, while {state}");
             });
         }
     }

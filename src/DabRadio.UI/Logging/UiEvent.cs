@@ -2,7 +2,7 @@ namespace DabRadio.UI.Logging;
 
 /// <summary>
 /// Event ids of the UI's log messages: 2000–4999, a block of 100 per type. Values never change once logged.
-/// Retired, never reused: none.
+/// Retired, never reused: 2303 (the podcast save-failed log went with the star's move to the episode screen).
 /// </summary>
 internal enum UiEvent
 {
@@ -23,9 +23,6 @@ internal enum UiEvent
 
     /// <summary><see cref="Screens.PodcastEpisodesPage"/>: the show could not be resolved, or its feed failed to load.</summary>
     PodcastEpisodesLoadFailed = 2302,
-
-    /// <summary><see cref="Screens.PodcastPage"/>: the show of the playing episode could not be looked up to save it.</summary>
-    PodcastShowSaveFailed = 2303,
 
     /// <summary><see cref="Screens.PodcastEpisodesPage"/>: an episode's download failed and the "Download failed" snackbar showed; the reason.</summary>
     PodcastDownloadFailed = 2304,

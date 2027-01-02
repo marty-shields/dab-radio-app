@@ -39,14 +39,14 @@ public static class ScreenStates
         new("Screens/Stations", "Load failed", c => Stations(c, [], "", failed: true)),
         new("Screens/Stations", "Empty", c => Stations(c, [], "")),
 
-        new("Screens/Podcasts", "Playing", c => Podcasts(c, SampleData.PodcastEpisodes[0], PlayerState.Playing, isFavourite: true, favourites: SampleData.PodcastShows)),
+        new("Screens/Podcasts", "Playing", c => Podcasts(c, SampleData.PodcastEpisodes[0], PlayerState.Playing, favourites: SampleData.PodcastShows)),
         new("Screens/Podcasts", "Empty", c => Podcasts(c, null, PlayerState.Stopped)),
 
         new("Screens/PodcastSearch", "Results", c => PodcastSearch(c, SampleData.PodcastShows, "software", favourites: PodcastFavourites)),
         new("Screens/PodcastSearch", "Zero matches", c => PodcastSearch(c, [], "zzz")),
         new("Screens/PodcastSearch", "Load failed", c => PodcastSearch(c, [], "software", failed: true)),
 
-        new("Screens/PodcastEpisodes", "Loaded", c => PodcastEpisodeStates(c, open: false)),
+        new("Screens/PodcastEpisodes", "Loaded", c => PodcastEpisodeStates(c, open: false, isFavourite: true)),
         new("Screens/PodcastEpisodes", "Swiped", c => PodcastEpisodeStates(c, open: true)),
         new("Screens/PodcastEpisodes", "Chunked", c => PodcastEpisodes(c, SampleData.PodcastStateShow, SampleData.PodcastChunkedEpisodes)),
         new("Screens/PodcastEpisodes", "Load failed", c => PodcastEpisodes(c, SampleData.PodcastShows[0], [], failed: true)),
@@ -104,15 +104,13 @@ public static class ScreenStates
             .Add(x => x.OnPick, (Station _) => { })).FindAll("*");
 
     private static IReadOnlyList<IElement> Podcasts(
-        BunitContext context, PodcastEpisode? episode, PlayerState state, bool isFavourite = false, IReadOnlyList<PodcastShow>? favourites = null) =>
+        BunitContext context, PodcastEpisode? episode, PlayerState state, IReadOnlyList<PodcastShow>? favourites = null) =>
         context.Render<PodcastView>(p => p
             .Add(x => x.Episode, episode)
             .Add(x => x.State, state)
-            .Add(x => x.IsFavourite, isFavourite)
             .Add(x => x.ErrorReason, state == PlayerState.Failed ? "Stream unavailable" : null)
             .Add(x => x.Favourites, favourites ?? [])
             .Add(x => x.OnPlay, (PodcastEpisode _) => { })
-            .Add(x => x.OnToggleFavourite, () => { })
             .Add(x => x.OnStop, () => { })
             .Add(x => x.OnNavigate, (_) => { })
             .Add(x => x.OnAdd, () => { })
@@ -141,11 +139,12 @@ public static class ScreenStates
             .Add(x => x.Failed, failed)
             .Add(x => x.OnBack, () => { })
             .Add(x => x.OnRetry, () => { })
-            .Add(x => x.OnPick, (PodcastEpisode _) => { })).FindAll("*");
+            .Add(x => x.OnPick, (PodcastEpisode _) => { })
+            .Add(x => x.OnToggleFavourite, () => { })).FindAll("*");
 
     /// <summary>The six row states at rest, as the story shows them; <paramref name="open"/> opens every row the
     /// way a drag would, so the swiped state's markup is what the test checks.</summary>
-    private static IReadOnlyList<IElement> PodcastEpisodeStates(BunitContext context, bool open)
+    private static IReadOnlyList<IElement> PodcastEpisodeStates(BunitContext context, bool open, bool isFavourite = false)
     {
         var cut = context.Render<PodcastEpisodesView>(p => p
             .Add(x => x.Show, SampleData.PodcastStateShow)
@@ -155,12 +154,14 @@ public static class ScreenStates
             .Add(x => x.DownloadingId, "ep-118")
             .Add(x => x.Percent, 42)
             .Add(x => x.QueuedIds, new[] { "ep-119" })
+            .Add(x => x.IsFavourite, isFavourite)
             .Add(x => x.OnBack, () => { })
             .Add(x => x.OnRetry, () => { })
             .Add(x => x.OnPick, (PodcastEpisode _) => { })
             .Add(x => x.OnDownload, (PodcastEpisode _) => { })
             .Add(x => x.OnCancel, (string _) => { })
-            .Add(x => x.OnRemove, (string _) => { }));
+            .Add(x => x.OnRemove, (string _) => { })
+            .Add(x => x.OnToggleFavourite, () => { }));
 
         if (open)
         {

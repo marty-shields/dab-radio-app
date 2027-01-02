@@ -1,18 +1,16 @@
 @page "/podcasts"
 @implements IDisposable
-@using DabRadio.UI.Logging
 @using DabRadio.UI.Navigation
 @inject IStationPlayer Player
 @inject ISavedPodcastStore Saved
 @inject IEpisodeProgressStore Progress
 @inject IPodcastSearchClient Search
 @inject NavigationManager Nav
-@inject ILogger<PodcastPage> Logger
 
-<PodcastView Episode="@Player.CurrentEpisode" IsFavourite="@IsFavourite" State="@Player.State" ErrorReason="@Player.ErrorReason"
+<PodcastView Episode="@Player.CurrentEpisode" State="@Player.State" ErrorReason="@Player.ErrorReason"
              Position="@Player.Position" Duration="@Player.Duration" ArtworkUrl="@artworkUrl"
              Favourites="@saved"
-             OnPlay="@Play" OnStop="@Stop" OnToggleFavourite="@ToggleFavouriteAsync" OnSeek="@Seek"
+             OnPlay="@Play" OnStop="@Stop" OnSeek="@Seek"
              OnOpenShow="@OpenShow"
              OnOpenSettings="@(() => Nav.NavigateTo("/settings"))"
              OnAdd="@(() => Nav.NavigateTo("/podcasts/search"))" OnNavigate="@OnNavigateTab" />
@@ -51,8 +49,6 @@
 
     void IDisposable.Dispose() => Dispose();
 
-    private bool IsFavourite => Player.CurrentEpisode is { } episode && saved.Any(s => s.Id == episode.ShowId);
-
     /// <summary>Resolves the playing episode's show artwork once per show — the saved record when it is saved,
     /// else an iTunes lookup — fire-and-forget: the icon stands in until it lands and when it fails.</summary>
     private void ResolveArtworkIfNeeded()
@@ -85,39 +81,6 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Saves the playing episode's show, looked up when its record is not at hand; a failed lookup only logs.</summary>
-    private async Task ToggleFavouriteAsync()
-    {
-        if (Player.CurrentEpisode is not { } episode)
-        {
-            return;
-        }
-
-        if (saved.FirstOrDefault(s => s.Id == episode.ShowId) is { } existing)
-        {
-            await Saved.RemoveAsync(existing);
-        }
-        else
-        {
-            var result = await Search.GetShowAsync(episode.ShowId);
-            if (result is PodcastShow show)
-            {
-                await Saved.SaveAsync(show);
-            }
-            else if (!disposed)
-            {
-                Log.ShowSaveFailed(Logger);
-                return;
-            }
-        }
-
-        saved = await Saved.GetSavedAsync();
-        if (!disposed)
-        {
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
     private void Play(PodcastEpisode episode) => Player.Play(episode);
 
     private void Stop() => Player.Stop();
@@ -143,11 +106,5 @@
         {
             InvokeAsync(StateHasChanged);
         }
-    }
-
-    private static partial class Log
-    {
-        [LoggerMessage((int)UiEvent.PodcastShowSaveFailed, LogLevel.Warning, "The show of the playing episode could not be looked up to save it")]
-        public static partial void ShowSaveFailed(ILogger logger);
     }
 }

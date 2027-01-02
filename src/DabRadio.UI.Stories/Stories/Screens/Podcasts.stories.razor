@@ -12,13 +12,11 @@
             <PodcastView
                 Episode="@SampleData.PodcastEpisodes[0]"
                 State="@Playing"
-                IsFavourite="true"
                 ArtworkUrl="@SampleData.PodcastShows[0].ArtworkUrl"
                 Position="@TimeSpan.FromMinutes(12)"
                 Duration="@TimeSpan.FromMinutes(48)"
                 Favourites="@SampleData.PodcastShows"
                 OnPlay="_ => { }"
-                OnToggleFavourite="_ => { }"
                 OnSeek="_ => { }"
                 OnStop="_ => { }"
                 OnNavigate="_ => { }"
@@ -32,7 +30,6 @@
         <Template>
             <PodcastView
                 OnPlay="_ => { }"
-                OnToggleFavourite="_ => { }"
                 OnStop="_ => { }"
                 OnNavigate="_ => { }"
                 OnAdd="_ => { }"
