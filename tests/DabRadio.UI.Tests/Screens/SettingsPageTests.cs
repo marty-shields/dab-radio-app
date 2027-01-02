@@ -104,11 +104,17 @@ public class SettingsPageTests : ComponentTestBase
     [Test]
     public void ShowsTheAppVersion()
     {
-        var version = Context.Services.GetRequiredService<IAppVersion>().Version;
+        Context.Services.AddSingleton<IAppVersion>(new FixedAppVersion("9.8.7"));
         var cut = Context.Render<SettingsPage>();
 
-        Assert.That(cut.Find("[data-testid=version]").TextContent, Is.EqualTo($"Version {version}"),
+        Assert.That(cut.Find("[data-testid=version]").TextContent, Is.EqualTo("Version 9.8.7"),
             "the page shows the injected version, not a hardcoded one");
+    }
+
+    /// <summary>A version distinct from the sample's "1.0.0", so a hardcoded value cannot pass the assertion.</summary>
+    private sealed class FixedAppVersion(string version) : IAppVersion
+    {
+        public string Version { get; } = version;
     }
 
     [Test]
