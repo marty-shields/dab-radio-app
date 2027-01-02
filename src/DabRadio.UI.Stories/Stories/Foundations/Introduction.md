@@ -18,5 +18,5 @@ App code uses the kit's controls and tokens only — no literal colours or sizes
 
 ## Navigation
 
-- **Screens** — the app's pages, each with every state it can be in: loading, failed, empty and the data itself.
-- **Foundations > App Icon** — the icon set the app ships and the sheets built from them.
+- **Screens** — the app's pages, each with every state it can be in: loading, failed, empty and the data itself. Start with [Home](./?path=/story/dab-radio-screens-home--idle).
+- **Foundations > App Icon** — the icon set the app ships and the sheets built from them: [Icon and splash](./?path=/story/dab-radio-foundations-app-icon--icon-and-splash).
