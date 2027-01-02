@@ -89,3 +89,10 @@ Feature: Episode Progress
     When I restart the app
     When I open the seeded podcast
     Then every episode row shows a watched check
+
+  @smoke
+  Scenario: The snackbar floats over the rows beneath it
+    Given the device holds a seeded podcast show
+    When I open the seeded podcast
+    When I tap the mark-all-watched tick
+    Then the snackbar floats over the rows beneath it
