@@ -4,10 +4,11 @@
 @inject IStationPlayer Player
 @inject ISavedPodcastStore Saved
 @inject IEpisodeProgressStore Progress
+@inject IPodcastSearchClient Search
 @inject NavigationManager Nav
 
 <PodcastView Episode="@Player.CurrentEpisode" State="@Player.State" ErrorReason="@Player.ErrorReason"
-             Position="@Player.Position" Duration="@Player.Duration"
+             Position="@Player.Position" Duration="@Player.Duration" ArtworkUrl="@artworkUrl"
              Favourites="@saved"
              OnPlay="@Play" OnStop="@Stop" OnSeek="@Seek"
              OnOpenShow="@OpenShow"
@@ -15,7 +16,10 @@
              OnAdd="@(() => Nav.NavigateTo("/podcasts/search"))" OnNavigate="@OnNavigateTab" />
 
 @code {
+    private bool disposed;
     private IReadOnlyList<PodcastShow> saved = [];
+    private string? artworkUrl;
+    private string? artworkShowId;
 
     /// <summary>A cold start restores the most recent in-progress episode paused, never autoplaying, and only when
     /// neither kind of media holds the player — the guard never takes the player from a tuned or running stream.</summary>
@@ -33,15 +37,49 @@
 
         Player.StateChanged += OnStateChanged;
         Player.PositionChanged += OnPositionChanged;
+        ResolveArtworkIfNeeded();
     }
 
     public void Dispose()
     {
+        disposed = true;
         Player.StateChanged -= OnStateChanged;
         Player.PositionChanged -= OnPositionChanged;
     }
 
     void IDisposable.Dispose() => Dispose();
+
+    /// <summary>Resolves the playing episode's show artwork once per show — the saved record when it is saved,
+    /// else an iTunes lookup — fire-and-forget: the icon stands in until it lands and when it fails.</summary>
+    private void ResolveArtworkIfNeeded()
+    {
+        if (Player.CurrentEpisode is not { } episode || episode.ShowId == artworkShowId)
+        {
+            return;
+        }
+
+        artworkShowId = episode.ShowId; // Claimed up front, so re-renders and position ticks never look the show up twice.
+        artworkUrl = null; // The previous show's art must not linger on the new show's card: the icon stands in until this lookup lands.
+        _ = LoadArtworkAsync(episode.ShowId);
+    }
+
+    private async Task LoadArtworkAsync(string showId)
+    {
+        var show = saved.FirstOrDefault(s => s.Id == showId);
+        if (show is null)
+        {
+            var lookup = await Search.GetShowAsync(showId);
+            show = lookup is PodcastShow found ? found : null;
+        }
+
+        if (disposed || Player.CurrentEpisode?.ShowId != showId)
+        {
+            return; // The episode moved on or the page went away while the lookup ran.
+        }
+
+        artworkUrl = show?.ArtworkUrl;
+        await InvokeAsync(StateHasChanged);
+    }
 
     private void Play(PodcastEpisode episode) => Player.Play(episode);
 
@@ -54,7 +92,11 @@
 
     private void OnNavigateTab(BottomNavItem item) => Nav.NavigateTo(NavDestinations.RouteFor(item));
 
-    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+    private void OnStateChanged()
+    {
+        ResolveArtworkIfNeeded();
+        InvokeAsync(StateHasChanged);
+    }
 
     /// <summary>The position cache's tick re-renders the card's bar — only while an episode is selected, so a
     /// stale tick after the player moves on cannot spin the UI.</summary>

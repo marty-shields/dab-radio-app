@@ -16,10 +16,10 @@ public static class SampleData
         new("uuid-lbc", "LBC", "https://stream.example/lbc.mp3", null, "MP3", 64, false),
     ];
 
-    /// <summary>Podcast shows as an iTunes search lists them; one with artwork, one without.</summary>
+    /// <summary>Podcast shows as an iTunes search lists them; the first with real artwork that loads, the rest without.</summary>
     public static readonly IReadOnlyList<PodcastShow> PodcastShows =
     [
-        new("show-daily-build", "https://feeds.example/daily-build.xml", "The Daily Build", "Software", "https://static.example/daily-build.png"),
+        new("show-daily-build", "https://feeds.example/daily-build.xml", "The Daily Build", "Software", "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/de/c5/20/dec52092-6be0-9007-875c-6aa8e690a905/mza_12490014444602578825.jpg/600x600bb.jpg"),
         new("show-hacking", "https://feeds.example/hacking-software.xml", "Hacking Software", "Security", null),
         new("show-unscripted", "https://feeds.example/unscripted.xml", "Software Unscripted", "Developer lives", null),
     ];

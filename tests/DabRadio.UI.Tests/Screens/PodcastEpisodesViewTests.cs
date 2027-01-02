@@ -58,6 +58,31 @@ public class PodcastEpisodesViewTests : ComponentTestBase
     }
 
     [Test]
+    public void Art_ShowsTheShowImage_WhenTheShowHasArtwork()
+    {
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, Show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes));
+
+        Assert.That(cut.Find(".show-head .art img").GetAttribute("src"), Is.EqualTo(Show.ArtworkUrl));
+    }
+
+    [Test]
+    public void Art_ShowsThePodcastIcon_WhenTheShowHasNoArtwork()
+    {
+        var show = SampleData.PodcastShows[1]; // Hacking Software, the sample without artwork.
+        var cut = Context.Render<PodcastEpisodesView>(p => p
+            .Add(x => x.Show, show)
+            .Add(x => x.Episodes, SampleData.PodcastEpisodes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll(".show-head .art img"), Is.Empty);
+            Assert.That(cut.Find(".show-head .art svg"), Is.Not.Null, "the kit's podcast icon stands in");
+        });
+    }
+
+    [Test]
     public void ShowHead_is_hidden_when_no_show_is_loaded()
     {
         var cut = Context.Render<PodcastEpisodesView>(p => p

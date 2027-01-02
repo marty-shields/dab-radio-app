@@ -41,6 +41,29 @@ public class PodcastViewTests : ComponentTestBase
     }
 
     [Test]
+    public void Art_ShowsTheShowImage_WhenTheShowHasArtwork()
+    {
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)
+            .Add(x => x.ArtworkUrl, "https://static.example/daily-build.png"));
+
+        Assert.That(cut.Find(".playing .art img").GetAttribute("src"), Is.EqualTo("https://static.example/daily-build.png"));
+    }
+
+    [Test]
+    public void Art_ShowsThePodcastIcon_WhenTheShowHasNoArtwork()
+    {
+        var cut = Context.Render<PodcastView>(p => p
+            .Add(x => x.Episode, Episode)); // No ArtworkUrl, as while the page is still resolving.
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll(".playing .art img"), Is.Empty);
+            Assert.That(cut.Find(".playing .art svg"), Is.Not.Null, "the kit's podcast icon stands in");
+        });
+    }
+
+    [Test]
     public void Episode_without_date_or_duration_omits_those_parts()
     {
         var bare = Episode with { PublishedUtc = null, Duration = null };

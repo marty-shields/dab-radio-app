@@ -16,7 +16,14 @@
         {
             <Card TestId="now-playing">
                 <div class="playing">
-                    <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                    @if (ArtworkUrl is { Length: > 0 } artwork)
+                    {
+                        <div class="art"><img src="@artwork" alt="" /></div>
+                    }
+                    else
+                    {
+                        <div class="art" aria-hidden="true"><Icon Name="IconName.Podcast" /></div>
+                    }
                     <Typography Variant="TextVariant.Heading" As="TextElement.H2" TestId="episode-name">@Episode.Title</Typography>
                     @if (Meta is { Length: > 0 } meta)
                     {
@@ -78,6 +85,10 @@
     /// <summary>What the player is doing with the playing episode.</summary>
     [Parameter]
     public PlayerState State { get; set; }
+
+    /// <summary>The playing episode's show artwork; the tile shows it when present, the podcast icon otherwise.</summary>
+    [Parameter]
+    public string? ArtworkUrl { get; set; }
 
     /// <summary>Where the playing episode has reached; the bar's value and elapsed label.</summary>
     [Parameter]
